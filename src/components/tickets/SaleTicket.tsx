@@ -3,6 +3,7 @@ import type { OrderItemWithProduct } from '@/lib/db/orders';
 import type { Order, OrderPayment } from '@/lib/db/types';
 import { formatOrderLabel } from '@/lib/orders/display';
 import { formatExtraLine } from '@/lib/orders/item-extras';
+import { formatFlavorLine } from '@/lib/orders/item-flavors';
 import { getItemPreferenceLabel } from '@/lib/orders/item-preferences';
 import { formatOrderPaymentLine } from '@/lib/payments/display';
 import { formatCop } from '@/lib/utils/currency';
@@ -88,7 +89,7 @@ export default function SaleTicket({
               </div>
               {item.flavors?.map((flavor, fIdx) => (
                 <p key={fIdx} className="sale-ticket__item-notes">
-                  • {flavor.groupName}: {flavor.optionName}
+                  • {formatFlavorLine(flavor)}
                 </p>
               ))}
               {preferences && <p className="sale-ticket__item-notes">* {preferences}</p>}

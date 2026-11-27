@@ -15,7 +15,7 @@ import { Alert, EmptyState, SkeletonTable } from '@/components/ui/Feedback';
 import Modal from '@/components/ui/Modal';
 import { parseError } from '@/lib/api/parseError';
 import type { CatalogProduct } from '@/lib/db/products';
-import type { ProductFlavorGroup, ProductFlavorOption } from '@/lib/db/types';
+import type { ProductFlavorGroup } from '@/lib/db/types';
 import { useInventory } from '@/lib/hooks/queries/useInventory';
 import { useProducts } from '@/lib/hooks/queries/useProducts';
 import { queryKeys } from '@/lib/query/keys';
@@ -33,6 +33,13 @@ export type FormInventoryItem = {
   units: string;
 };
 
+export type FormComboFlavor = {
+  id: string;
+  name: string;
+  units: string;
+  inventory_product_id: string;
+};
+
 type ProductFormState = {
   name: string;
   price: string;
@@ -41,7 +48,7 @@ type ProductFormState = {
   description: string;
   active: boolean;
   inventory_items: FormInventoryItem[];
-  flavor_groups: ProductFlavorGroup[];
+  combo_flavors: FormComboFlavor[];
 };
 
 const emptyForm: ProductFormState = {
@@ -52,7 +59,7 @@ const emptyForm: ProductFormState = {
   description: '',
   active: true,
   inventory_items: [],
-  flavor_groups: [],
+  combo_flavors: [],
 };
 
 function formatPrice(value: number): string {
@@ -168,6 +175,16 @@ function ProductsManager() {
       ? product.category
       : (menuCategories[0]?.id ?? product.category);
 
+    const initialComboFlavors: FormComboFlavor[] = (product.flavor_groups ?? []).map((g, idx) => {
+      const firstOpt = g.options?.[0];
+      return {
+        id: g.id || `cf_${idx}_${Date.now()}`,
+        name: (firstOpt?.name || g.name || '').trim(),
+        units: String(Math.max(1, g.units || 1)),
+        inventory_product_id: firstOpt?.inventory_product_id ?? '',
+      };
+    });
+
     setForm({
       name: product.name,
       price: String(product.price),
@@ -176,7 +193,7 @@ function ProductsManager() {
       description: product.description ?? '',
       active: product.active,
       inventory_items: initialInventoryItems,
-      flavor_groups: product.flavor_groups ?? [],
+      combo_flavors: initialComboFlavors,
     });
     setFormError('');
   }
@@ -211,81 +228,33 @@ function ProductsManager() {
     }));
   }
 
-  function handleAddFlavorGroup() {
-    const newGroup: ProductFlavorGroup = {
-      id: `fg_${Date.now()}`,
-      name: 'Sabor de Tequeños',
-      units: 24,
-      required: true,
-      allow_half_and_half: true,
-      options: [
-        { id: `opt_${Date.now()}_1`, name: 'Queso Tradicional', inventory_product_id: null },
-        { id: `opt_${Date.now()}_2`, name: 'Jamón y Queso', inventory_product_id: null },
+  function handleAddComboFlavor() {
+    setForm((prev) => ({
+      ...prev,
+      combo_flavors: [
+        ...prev.combo_flavors,
+        {
+          id: `cf_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+          name: '',
+          units: '1',
+          inventory_product_id: '',
+        },
       ],
-    };
-    setForm((prev) => ({
-      ...prev,
-      flavor_groups: [...prev.flavor_groups, newGroup],
     }));
   }
 
-  function handleRemoveFlavorGroup(groupId: string) {
+  function handleRemoveComboFlavor(id: string) {
     setForm((prev) => ({
       ...prev,
-      flavor_groups: prev.flavor_groups.filter((g) => g.id !== groupId),
+      combo_flavors: prev.combo_flavors.filter((cf) => cf.id !== id),
     }));
   }
 
-  function handleUpdateFlavorGroup(groupId: string, updates: Partial<ProductFlavorGroup>) {
+  function handleUpdateComboFlavor(id: string, updates: Partial<FormComboFlavor>) {
     setForm((prev) => ({
       ...prev,
-      flavor_groups: prev.flavor_groups.map((g) =>
-        g.id === groupId ? { ...g, ...updates } : g,
-      ),
-    }));
-  }
-
-  function handleAddFlavorOption(groupId: string) {
-    const newOpt: ProductFlavorOption = {
-      id: `opt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      name: '',
-      inventory_product_id: null,
-    };
-    setForm((prev) => ({
-      ...prev,
-      flavor_groups: prev.flavor_groups.map((g) =>
-        g.id === groupId ? { ...g, options: [...g.options, newOpt] } : g,
-      ),
-    }));
-  }
-
-  function handleRemoveFlavorOption(groupId: string, optionId: string) {
-    setForm((prev) => ({
-      ...prev,
-      flavor_groups: prev.flavor_groups.map((g) =>
-        g.id === groupId
-          ? { ...g, options: g.options.filter((o) => o.id !== optionId) }
-          : g,
-      ),
-    }));
-  }
-
-  function handleUpdateFlavorOption(
-    groupId: string,
-    optionId: string,
-    updates: Partial<ProductFlavorOption>,
-  ) {
-    setForm((prev) => ({
-      ...prev,
-      flavor_groups: prev.flavor_groups.map((g) =>
-        g.id === groupId
-          ? {
-            ...g,
-            options: g.options.map((o) =>
-              o.id === optionId ? { ...o, ...updates } : o,
-            ),
-          }
-          : g,
+      combo_flavors: prev.combo_flavors.map((cf) =>
+        cf.id === id ? { ...cf, ...updates } : cf,
       ),
     }));
   }
@@ -345,21 +314,28 @@ function ProductsManager() {
       inventory_units_per_sale: cleanedInventoryItems[0]?.units || 1,
     };
 
-    const cleanedFlavorGroups = form.flavor_groups
-      .map((g) => ({
-        id: g.id || `fg_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-        name: g.name.trim(),
-        units: Math.max(1, Number(g.units) || 1),
-        required: Boolean(g.required),
-        options: g.options
-          .map((o) => ({
-            id: o.id || `opt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-            name: o.name.trim(),
-            inventory_product_id: o.inventory_product_id || null,
-          }))
-          .filter((o) => o.name.length > 0),
-      }))
-      .filter((g) => g.name.length > 0 && g.options.length > 0);
+    const cleanedFlavorGroups: ProductFlavorGroup[] = form.combo_flavors
+      .map((cf): ProductFlavorGroup | null => {
+        const name = cf.name.trim();
+        if (!name) return null;
+        const units = Math.max(1, Math.floor(Number(cf.units) || 1));
+        const id = cf.id || `cf_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+        return {
+          id,
+          name,
+          units,
+          required: true,
+          allow_half_and_half: false,
+          options: [
+            {
+              id: `opt_${id}`,
+              name,
+              inventory_product_id: cf.inventory_product_id.trim() || null,
+            },
+          ],
+        };
+      })
+      .filter((g): g is ProductFlavorGroup => g !== null);
 
     const flavorGroupsPayload = cleanedFlavorGroups.length > 0 ? cleanedFlavorGroups : null;
 
@@ -529,7 +505,10 @@ function ProductsManager() {
                         ) : null}
                         {product.flavor_groups && product.flavor_groups.length > 0 && (
                           <span className="catalog-manager__inventory-link catalog-manager__flavor-badge">
-                            Sabores opcionales: {product.flavor_groups.map((g) => `${g.name} (${g.options.length} opciones)`).join(', ')}
+                            Sabores del combo:{' '}
+                            {product.flavor_groups
+                              .map((g) => `${g.options?.[0]?.name || g.name} (${g.units} uds)`)
+                              .join(', ')}
                           </span>
                         )}
                       </div>
@@ -813,176 +792,120 @@ function ProductsManager() {
             )}
           </div>
 
-          {/* FLAVOR GROUPS (COMBOS) SECTION */}
+          {/* SABORES DEL COMBO (FIJOS) SECTION */}
           <div className="catalog-manager__flavors-section">
             <div className="catalog-manager__flavors-header">
               <div>
                 <label className="catalog-manager__flavors-title">
-                  Sabores y Combos <span className="catalog-manager__hint">(opcional)</span>
+                  Sabores del combo <span className="catalog-manager__hint">(opcional)</span>
                 </label>
                 <p className="catalog-manager__flavors-subtitle">
-                  Úsalo únicamente para combos o productos específicos que permiten elegir sabores (ej. Combo 24 tequeños). Permite configurar si el cliente puede pedir <strong>Todo Completo</strong> (un solo sabor) o <strong>Mitad y Mitad</strong> (dos sabores).
+                  Agrega los sabores fijos que trae este combo, sus unidades y el insumo de inventario a descontar. Se mostrarán en la comanda y en los tickets.
                 </p>
               </div>
               <button
                 type="button"
                 className="catalog-manager__btn-add-group"
-                onClick={handleAddFlavorGroup}
+                onClick={handleAddComboFlavor}
+                disabled={saveMutation.isPending}
               >
                 <Plus size={15} />
-                <span>Agregar Sabores de Combo</span>
+                <span>Agregar Sabor</span>
               </button>
             </div>
 
-            {form.flavor_groups.length === 0 ? (
+            {form.combo_flavors.length === 0 ? (
               <div className="catalog-manager__flavors-empty">
-                Sin configuración de sabores. (Déjalo vacío para productos simples. Agrégalo solo si es un combo como 24 o 12 tequeños).
+                Sin sabores configurados. (Úsalo para combos con sabores y cantidades fijas, ej. 10 Queso, 10 Bocadillo).
               </div>
             ) : (
-              <div className="catalog-manager__flavor-groups-list">
-                {form.flavor_groups.map((group, groupIndex) => {
-                  const allowsHalf = group.allow_half_and_half ?? (group.units >= 2);
-                  const half1 = Math.ceil(group.units / 2);
-                  const half2 = Math.floor(group.units / 2);
-
+              <div className="catalog-manager__recipe-list">
+                {form.combo_flavors.map((cf, index) => {
+                  const selectedInv = inventoryItems.find((inv) => inv.id === cf.inventory_product_id);
                   return (
-                    <div key={group.id} className="catalog-manager__flavor-group-card">
-                      <div className="catalog-manager__flavor-group-card-header">
-                        <span className="catalog-manager__flavor-group-badge">
-                          Grupo #{groupIndex + 1}
-                        </span>
-                        <button
-                          type="button"
-                          className="catalog-manager__btn-remove-group"
-                          onClick={() => handleRemoveFlavorGroup(group.id)}
-                          title="Eliminar grupo"
-                          aria-label={`Eliminar grupo #${groupIndex + 1}`}
-                        >
-                          <Trash2 size={15} />
-                          <span className="catalog-manager__btn-remove-group-text">Eliminar grupo</span>
-                        </button>
+                    <div key={cf.id} className="catalog-manager__recipe-row">
+                      <div className="catalog-manager__recipe-select-wrap">
+                        <label className="catalog-manager__recipe-col-label">Sabor #{index + 1}</label>
+                        <input
+                          type="text"
+                          placeholder="Ej. Queso Tradicional"
+                          value={cf.name}
+                          onChange={(e) => handleUpdateComboFlavor(cf.id, { name: e.target.value })}
+                          disabled={saveMutation.isPending}
+                          required
+                        />
                       </div>
 
-                      <div className="catalog-manager__flavor-group-inputs">
-                        <div className="catalog-manager__group-field">
-                          <label>Nombre del Grupo</label>
-                          <input
-                            type="text"
-                            placeholder="Ej. Sabor de Tequeños"
-                            value={group.name}
-                            onChange={(e) =>
-                              handleUpdateFlavorGroup(group.id, { name: e.target.value })
-                            }
-                            required
-                          />
-                        </div>
+                      <div className="catalog-manager__recipe-select-wrap">
+                        <label className="catalog-manager__recipe-col-label">Insumo a descontar</label>
+                        <select
+                          value={cf.inventory_product_id}
+                          onChange={(e) =>
+                            handleUpdateComboFlavor(cf.id, { inventory_product_id: e.target.value })
+                          }
+                          disabled={saveMutation.isPending}
+                        >
+                          <option value="">Sin descuento de inventario</option>
+                          {inventoryCategories.map((cat) => {
+                            const catItems = inventoryItems.filter((i) => i.category === cat.id);
+                            if (catItems.length === 0) return null;
+                            return (
+                              <optgroup key={cat.id} label={cat.label}>
+                                {catItems.map((inv) => (
+                                  <option key={inv.id} value={inv.id}>
+                                    {inv.name} — {inv.stock} {getInventoryUnitLabel(inv.unit).toLowerCase()}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            );
+                          })}
+                          {(() => {
+                            const knownCategoryIds = new Set(inventoryCategories.map((c) => c.id));
+                            const otherItems = inventoryItems.filter((i) => !knownCategoryIds.has(i.category));
+                            if (otherItems.length === 0) return null;
+                            return (
+                              <optgroup label="Otros insumos">
+                                {otherItems.map((inv) => (
+                                  <option key={inv.id} value={inv.id}>
+                                    {inv.name} — {inv.stock} {getInventoryUnitLabel(inv.unit).toLowerCase()} ({getInventoryCategoryLabel(inv.category)})
+                                  </option>
+                                ))}
+                              </optgroup>
+                            );
+                          })()}
+                        </select>
+                      </div>
 
-                        <div className="catalog-manager__group-field catalog-manager__group-field--units">
-                          <label>Total piezas del combo</label>
+                      <div className="catalog-manager__recipe-row-actions">
+                        <div className="catalog-manager__recipe-units-wrap">
+                          <label className="catalog-manager__recipe-col-label">Uds.</label>
                           <input
                             type="number"
                             min="1"
-                            placeholder="Ej. 24"
-                            value={group.units}
-                            onChange={(e) =>
-                              handleUpdateFlavorGroup(group.id, {
-                                units: Math.max(1, parseInt(e.target.value, 10) || 1),
-                              })
-                            }
+                            step="1"
+                            placeholder="1"
+                            value={cf.units}
+                            onChange={(e) => handleUpdateComboFlavor(cf.id, { units: e.target.value })}
+                            disabled={saveMutation.isPending}
                             required
                           />
                         </div>
-                      </div>
 
-                      <div className="catalog-manager__group-toggles">
-                        <label className="catalog-manager__group-checkbox">
-                          <input
-                            type="checkbox"
-                            checked={allowsHalf}
-                            onChange={(e) =>
-                              handleUpdateFlavorGroup(group.id, { allow_half_and_half: e.target.checked })
-                            }
-                          />
-                          <span>
-                            Permitir Mitad y Mitad {group.units >= 2 ? `(${half1} y ${half2} uds)` : ''}
-                          </span>
-                        </label>
-
-                        <label className="catalog-manager__group-checkbox">
-                          <input
-                            type="checkbox"
-                            checked={group.required}
-                            onChange={(e) =>
-                              handleUpdateFlavorGroup(group.id, { required: e.target.checked })
-                            }
-                          />
-                          <span>Selección obligatoria</span>
-                        </label>
-                      </div>
-
-                      <div className="catalog-manager__flavor-options-wrap">
-                        <span className="catalog-manager__flavor-options-label">
-                          Opciones de este grupo:
-                        </span>
-
-                        <div className="catalog-manager__flavor-options-list">
-                          {group.options.map((opt, optIndex) => (
-                            <div key={opt.id} className="catalog-manager__flavor-option-row">
-                              <div className="catalog-manager__option-name-wrap">
-                                <input
-                                  type="text"
-                                  className="catalog-manager__option-name-input"
-                                  placeholder={`Opción #${optIndex + 1} (ej. Queso)`}
-                                  value={opt.name}
-                                  onChange={(e) =>
-                                    handleUpdateFlavorOption(group.id, opt.id, {
-                                      name: e.target.value,
-                                    })
-                                  }
-                                  required
-                                />
-                              </div>
-
-                              <div className="catalog-manager__option-inventory-wrap">
-                                <select
-                                  className="catalog-manager__option-inventory-select"
-                                  value={opt.inventory_product_id ?? ''}
-                                  onChange={(e) =>
-                                    handleUpdateFlavorOption(group.id, opt.id, {
-                                      inventory_product_id: e.target.value || null,
-                                    })
-                                  }
-                                >
-                                  <option value="">Sin descuento de inventario</option>
-                                  {inventoryItems.map((item) => (
-                                    <option key={item.id} value={item.id}>
-                                      {item.name} ({item.stock} {getInventoryUnitLabel(item.unit).toLowerCase()})
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-
-                              <button
-                                type="button"
-                                className="catalog-manager__btn-remove-opt"
-                                onClick={() => handleRemoveFlavorOption(group.id, opt.id)}
-                                disabled={group.options.length <= 1}
-                                title="Eliminar opción"
-                                aria-label="Eliminar opción"
-                              >
-                                <X size={15} />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
+                        {selectedInv && (
+                          <div className="catalog-manager__recipe-stock-badge" title={`Stock disponible: ${selectedInv.stock}`}>
+                            Stock: {selectedInv.stock} {getInventoryUnitLabel(selectedInv.unit).toLowerCase()}
+                          </div>
+                        )}
 
                         <button
                           type="button"
-                          className="catalog-manager__btn-add-opt"
-                          onClick={() => handleAddFlavorOption(group.id)}
+                          className="catalog-manager__btn-remove-recipe-item"
+                          onClick={() => handleRemoveComboFlavor(cf.id)}
+                          disabled={saveMutation.isPending}
+                          title="Eliminar sabor"
+                          aria-label={`Eliminar sabor #${index + 1}`}
                         >
-                          <Plus size={14} />
-                          <span>Agregar Opción</span>
+                          <Trash2 size={16} />
                         </button>
                       </div>
                     </div>

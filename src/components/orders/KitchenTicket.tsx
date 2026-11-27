@@ -3,6 +3,7 @@ import type { OrderItemWithProduct } from '@/lib/db/orders';
 import type { Order } from '@/lib/db/types';
 import { formatOrderLabel } from '@/lib/orders/display';
 import { formatExtraLine } from '@/lib/orders/item-extras';
+import { formatFlavorLine } from '@/lib/orders/item-flavors';
 import { getItemPreferenceLabel } from '@/lib/orders/item-preferences';
 
 import './KitchenTicket.css';
@@ -81,7 +82,7 @@ export default function KitchenTicket({
               </p>
               {item.flavors?.map((flavor, fIdx) => (
                 <p key={fIdx} className="kitchen-ticket__item-notes">
-                  • {flavor.groupName}: {flavor.optionName}
+                  • {formatFlavorLine(flavor)}
                 </p>
               ))}
               {preferences && <p className="kitchen-ticket__item-notes">* {preferences}</p>}

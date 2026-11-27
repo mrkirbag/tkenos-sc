@@ -29,6 +29,7 @@ import {
 
 import { isStoreOpen } from '@/lib/utils/schedule';
 import { getProxiedImageUrl } from '@/lib/utils/images';
+import { formatFlavorLine } from '@/lib/orders/item-flavors';
 
 import {
   CART_EVENT,
@@ -536,12 +537,11 @@ export default function CartDrawer({
 
       if (item.flavors && item.flavors.length > 0) {
         if (item.flavors.length === 1) {
-          const f = item.flavors[0];
-          line += `\n   ↳ ${f.groupName}: *${f.optionName}*`;
+          line += `\n   ↳ ${formatFlavorLine(item.flavors[0])}`;
         } else {
           line += `\n   ↳ Sabores:`;
           for (const f of item.flavors) {
-            line += `\n     • ${f.groupName}: *${f.optionName}*`;
+            line += `\n     • ${formatFlavorLine(f)}`;
           }
         }
       }
@@ -908,7 +908,7 @@ export default function CartDrawer({
                               <div className="cart-item__flavors">
                                 {item.flavors.map((flavor, fIdx) => (
                                   <span key={`${flavor.groupId}-${fIdx}`} className="cart-item__flavor-chip">
-                                    <span className="cart-item__flavor-group">{flavor.groupName}:</span> {flavor.optionName}
+                                    {formatFlavorLine(flavor)}
                                   </span>
                                 ))}
                               </div>

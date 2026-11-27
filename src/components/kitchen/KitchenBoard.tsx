@@ -8,6 +8,7 @@ import { openDeliveryReadyWhatsApp } from '@/lib/delivery/whatsapp';
 import { useKitchenOrders } from '@/lib/hooks/queries/useKitchenOrders';
 import { formatOrderLabel } from '@/lib/orders/display';
 import { formatExtraLine } from '@/lib/orders/item-extras';
+import { formatFlavorLine } from '@/lib/orders/item-flavors';
 import { getItemPreferenceLabel } from '@/lib/orders/item-preferences';
 import { queryKeys } from '@/lib/query/keys';
 import { withAppProviders } from '@/lib/providers/withAppProviders';
@@ -106,7 +107,7 @@ function KitchenBoard() {
                           <div className="kitchen-board__item-flavors">
                             {item.flavors.map((flavor, fIdx) => (
                               <p key={`flv-${fIdx}`} className="kitchen-board__item-notes kitchen-board__item-flavor">
-                                • {flavor.groupName}: <strong>{flavor.optionName}</strong>
+                                • {formatFlavorLine(flavor)}
                               </p>
                             ))}
                           </div>

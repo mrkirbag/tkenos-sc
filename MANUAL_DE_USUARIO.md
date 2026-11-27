@@ -110,22 +110,11 @@ Al abrir una comanda (desde una mesa o desde la lista de comandas) verás dos pa
 - Filtra por **categoría** (Tequeños, Combos, Bebidas, etc.).
 - Haz clic en un producto para seleccionarlo. Aparecerá un panel para:
   - Escoger la **cantidad**.
-  - Seleccionar **sabores o variantes** (si el producto las tiene): podrás elegir **Todo Completo** (un solo sabor) o **Mitad y Mitad** si el producto lo permite, indicando exactamente las cantidades de piezas.
   - Agregar **adicionales** disponibles.
   - Escribir una **nota especial** (ej: "sin sal", "bien tostado").
 - Haz clic en **Agregar al pedido**.
 
-### Selección de sabores en comandas (Todo Completo vs Mitad y Mitad)
-
-Al tocar un producto o combo configurado con sabores (por ejemplo: Combo 24 tequeños):
-1. Se abrirá la ventana de selección de sabores.
-2. Si el producto tiene habilitada la opción de combinación, verás dos pestañas:
-   - **Todo Completo (ej: 24 uds):** Permite elegir un solo sabor para todo el combo.
-   - **Mitad y Mitad (ej: 12 / 12 uds):** Permite elegir dos sabores diferentes:
-     - **1ª Mitad (12 unidades):** Selecciona el sabor de la primera mitad.
-     - **2ª Mitad (12 unidades):** Selecciona el sabor de la segunda mitad.
-3. Si el grupo tiene activada la **Selección obligatoria**, el botón **Agregar al pedido** se mantendrá deshabilitado hasta que se hayan completado todas las opciones requeridas.
-4. En el resumen del pedido, en la pantalla de cocina y en los tickets impresos, el combo queda claramente identificado con sus sabores y cantidades exactas.
+> 💡 **Combos con sabores fijos:** Si el producto es un combo configurado con sabores en el catálogo (ej. *Queso (5 uds), Bocadillo (5 uds)*), el sistema los adjunta automáticamente al pedido para que se vean en la comanda, en cocina y en los tickets impresos, descontando las unidades exactas de inventario sin que el mesero o cliente tenga que elegirlos.
 
 ### Parte derecha – Resumen del pedido (ticket)
 
@@ -204,7 +193,7 @@ Esta pantalla es exclusiva para el personal de cocina. Muestra en tiempo real to
 Cada pedido aparece en una **tarjeta** que muestra:
 - El número de mesa o nombre del domicilio / para llevar.
 - La hora en que fue enviado a cocina y cuántos minutos lleva esperando.
-- La lista de productos a preparar, con sabores y notas especiales claramente indicados. En combos o productos combinados, se muestra el desglose exacto de piezas por sabor (ej: *1ª Mitad Queso 12 uds, 2ª Mitad Jamón y Queso 12 uds*).
+- La lista de productos a preparar, con los sabores fijos del combo y notas especiales claramente indicados. En combos, se muestra el desglose exacto de piezas por sabor (ej: *Queso (5 uds), Bocadillo (5 uds)*).
 
 ### El botón "Listo"
 
@@ -396,50 +385,32 @@ Esta sección permite asociar los insumos del inventario que siempre se gastan c
 
 ---
 
-### Sabores y Combos (Todo Completo vs Mitad y Mitad)
+### Sabores del combo (Fijos)
 
-Esta sección está diseñada específicamente para productos o combos que permiten al cliente o mesero seleccionar sabores (por ejemplo: **Combo 24 Tequeños**, **Bandeja 12 Tequeños**, **Pastelitos surtidos**, etc.).
+Esta sección está diseñada para productos o combos que traen una combinación fija de sabores y unidades (por ejemplo: **Combo Agrandado**: 5 tequeños de Queso, 5 de Bocadillo, 5 de Jamón y Queso y 5 de Chocolate).
 
 > 💡 **Nota importante:**
-> No agregues grupos de sabores a productos simples (como una gaseosa o un agua). Úsalo únicamente para combos o productos que ofrecen selección de sabores al momento del pedido.
+> Para no descontar dos veces el mismo producto del inventario, coloca en **Insumos fijos a descontar** únicamente los empaques o acompañantes (cajas, bolsas, salsas), y en **Sabores del combo** los sabores con sus unidades e insumo correspondiente.
 
-#### Configurar un grupo de sabores para un combo
+#### Configurar los sabores fijos de un combo
 
-1. Haz clic en el botón **+ Agregar Sabores de Combo**.
-2. Completa los datos del grupo:
-   - **Nombre del Grupo:** Identificador del grupo (ej: *"Sabor de Tequeños"* o *"Tipo de Relleno"*).
-   - **Total piezas del combo (`units`):** Cantidad total de tequeños o unidades que incluye el combo (ej: `24` para un combo de 24 piezas, `12` para una docena, etc.).
-   - **Permitir Mitad y Mitad (casilla):**
-     - Si está **marcada**: El sistema calcula de inmediato la división exacta en piezas (ej: `12 y 12 uds` para un combo de 24) y permite al usuario elegir entre **"Todo Completo"** (un solo sabor) o **"Mitad y Mitad"** (dos sabores combinados).
-     - Si está **desmarcada**: El combo solo podrá ordenarse de un único sabor para la totalidad de las piezas.
-   - **Selección obligatoria (casilla):**
-     - Si está **marcada**: Es indispensable que el cajero, mesero o cliente seleccione los sabores para poder agregar el producto al pedido o al carrito. Evita pedidos incompletos hacia la cocina.
+1. Haz clic en el botón **+ Agregar Sabor**.
+2. Completa cada fila de sabor que incluye el combo:
+   - **Sabor:** El nombre del sabor tal como aparecerá en la comanda y los tickets (ej: *"Queso"*, *"Bocadillo"*, *"Carne"*).
+   - **Insumo a descontar:** Selecciona el insumo del inventario que corresponde a ese sabor (ej: *"Tequeño Crudo Queso"*). Si solo quieres mostrarlo como texto sin descontar stock, déjalo en **"Sin descuento de inventario"**.
+   - **Uds.:** Cantidad exacta de unidades de ese sabor que trae cada combo (ej: `5`).
+3. Usa el ícono de papelera 🗑️ en cualquier fila si deseas eliminar un sabor.
 
-#### Configurar las opciones de sabores y su descuento de inventario
+#### ¿Cómo descuenta el inventario y calcula el stock al venderse un combo?
 
-Dentro del grupo de sabores, agrega todas las opciones disponibles:
-
-1. Haz clic en **+ Agregar Opción** para añadir un nuevo sabor.
-2. Completa:
-   - **Nombre de la opción:** El nombre del sabor tal como lo verá el cliente (ej: *"Queso Tradicional"*, *"Jamón y Queso"*, *"Chocolate"*, *"Bocadillo y Queso"*).
-   - **Selector de inventario por sabor:**
-     - Si deseas descontar el insumo crudo del inventario (ej: *"Tequeño Crudo Queso"*), selecciónalo en la lista desplegable.
-     - Si este sabor no necesita descontar stock o ya está controlado por otro método, déjalo en **"Sin descuento de inventario"**.
-3. Usa el botón **✖** en cualquier fila para eliminar un sabor si se descontinúa.
-
-#### ¿Cómo descuenta el inventario al venderse un combo con sabores?
-
-El sistema calcula de manera exacta el consumo:
-- **Si el pedido es "Todo Completo" (ej: 24 piezas de Queso):**
-  Descuenta 24 unidades del insumo vinculado a *Queso Tradicional* + los insumos fijos configurados en la receta (caja, bolsa, salsas).
-- **Si el pedido es "Mitad y Mitad" (ej: 12 piezas de Queso y 12 piezas de Jamón y Queso):**
-  Descuenta 12 unidades del insumo vinculado a *Queso Tradicional* y 12 unidades del insumo vinculado a *Jamón y Queso* + los insumos fijos de la receta.
+- Al vender el combo (tanto desde una comanda en el panel como desde la tienda pública), el sistema descuenta automáticamente las unidades configuradas de cada sabor multiplicadas por la cantidad vendida, más los **Insumos fijos** (caja, bolsa, salsas).
+- Además, el stock disponible del combo en el menú se calcula automáticamente según el insumo o sabor con menor disponibilidad (cuello de botella).
 
 ---
 
 ### Editar o desactivar un producto
 
-- **Editar:** Haz clic en el ícono de **lápiz ✏️** en la fila del producto, modifica cualquier dato, receta o grupo de sabores y presiona **Guardar producto**.
+- **Editar:** Haz clic en el ícono de **lápiz ✏️** en la fila del producto, modifica cualquier dato, receta o sabores del combo y presiona **Guardar producto**.
 - **Desactivar temporalmente:** Si un producto está agotado o no se ofrecerá por unos días, no lo borres. Edítalo y desmarca la casilla **"Activo"**. Dejará de mostrarse en el menú de comandas y en la tienda en línea inmediatamente, conservando toda su configuración para reactivarlo cuando desees.
 - **Eliminar definitivamente:** Haz clic en el ícono de **papelera 🗑️** y confirma la eliminación.
 
@@ -487,9 +458,7 @@ Haz clic en el ícono de movimiento del insumo:
 El stock del inventario no solo se mueve manualmente: **se descuenta automáticamente en tiempo real con cada pedido registrado y cobrado**:
 
 1. **Por insumos fijos (Receta del menú):** Se rebajan las cantidades configuradas de empaques, bolsas, salsas o unidades base asociadas al producto en el Catálogo.
-2. **Por sabores seleccionados en combos:**
-   - Si se vendió **Todo Completo**, descuenta todas las piezas (ej: 24 unidades) del insumo vinculado a ese sabor.
-   - Si se vendió **Mitad y Mitad**, descuenta las piezas de cada mitad de manera proporcional (ej: 12 unidades del insumo del primer sabor y 12 unidades del insumo del segundo sabor).
+2. **Por sabores fijos del combo:** Se rebajan automáticamente las unidades configuradas de cada sabor incluido en el combo (ej: 5 unidades de Queso, 5 de Bocadillo, etc.) multiplicadas por la cantidad vendida. Si se cancela la orden o se reduce la cantidad, esas unidades se restauran al inventario.
 
 > 💡 **Historial:** Cada descuento generado por comanda queda registrado en el historial de movimientos del insumo con su cantidad, fecha y referencia al pedido.
 
@@ -624,11 +593,11 @@ Comunícate con el administrador. Las facturas ya emitidas quedan registradas y 
 **¿Cómo sé si hay poco inventario?**
 En la sección de Inventario, los insumos con stock bajo aparecen resaltados. El administrador y el productor pueden ver esto en cualquier momento.
 
-**¿Cómo configuro un combo para que el cliente elija dos sabores mitad y mitad?**
-En **Productos → Catálogo**, edita el combo. En la sección **Sabores y Combos**, agrega un grupo (ej: "Sabor de Tequeños"), ingresa el total de piezas (ej: 24) y activa la casilla **"Permitir Mitad y Mitad"**. Al tomar la comanda, aparecerán las opciones para elegir Todo Completo o 1ª Mitad y 2ª Mitad con la cantidad exacta de piezas.
+**¿Cómo configuro los sabores y unidades de un combo?**
+En **Productos → Catálogo**, crea o edita el combo. En la sección **Sabores del combo**, haz clic en **+ Agregar Sabor** por cada sabor que incluya, escribe el nombre del sabor, selecciona el insumo de inventario a descontar e indica las unidades. Esos sabores aparecerán automáticamente en la comanda, en cocina y en los tickets.
 
-**¿Cómo se descuenta el inventario si el cliente pide mitad y mitad?**
-El sistema divide proporcionalmente las unidades. Por ejemplo, en un combo de 24 tequeños con mitad Queso y mitad Jamón y Queso, descuenta 12 unidades del insumo crudo de Queso y 12 unidades del insumo crudo de Jamón y Queso.
+**¿Cómo se descuenta el inventario si vendo un combo con varios sabores?**
+El sistema descuenta automáticamente las unidades exactas de cada sabor configurado en el combo (multiplicadas por la cantidad vendida), además de los insumos fijos de empaque (cajas, bolsas, salsas). Si agregas el insumo en **Sabores del combo**, no lo repitas en **Insumos fijos a descontar** para evitar un doble descuento.
 
 **¿Cómo asocio cajas, salsas o bolsas para que se descuenten solas con cada venta?**
 En la edición del producto en el Catálogo, usa la sección **Insumos fijos a descontar (opcional)**. Haz clic en **+ Agregar Insumo**, elige el insumo (ej: "Caja Combo 24" o "Salsa Tártara") y especifica cuántas unidades se descuentan por cada venta.

@@ -96,12 +96,12 @@ describe('productos con receta de múltiples insumos e inventario', () => {
 
     const flavorGroups: ProductFlavorGroup[] = [
       {
-        id: 'fg_sabores_combo',
-        name: 'Sabor de Tequeños',
+        id: 'cf_bocadillo',
+        name: 'Bocadillo',
         units: 10,
-        required: false, // Opcional
+        required: true,
+        allow_half_and_half: false,
         options: [
-          { id: 'opt_q', name: 'Queso', inventory_product_id: insumoTeqQuesoId },
           { id: 'opt_b', name: 'Bocadillo', inventory_product_id: insumoTeqBocadilloId },
         ],
       },
@@ -129,18 +129,18 @@ describe('productos con receta de múltiples insumos e inventario', () => {
     const product = await getCatalogProductById(comboProductId);
     expect(product).not.toBeNull();
     expect(product?.inventory_items?.length).toBe(3);
-    // Caja=50, Bolsa=100, Salsa=30 -> Cuello de botella es Salsa (30)
-    expect(product?.stock).toBe(30);
+    // Caja=50, Bolsa=100, Salsa=30, Bocadillo=100/10=10 -> Cuello de botella es Bocadillo (10)
+    expect(product?.stock).toBe(10);
     expect(product?.has_inventory).toBe(true);
   });
 
-  it('descuenta todos los insumos fijos de la receta más los sabores escogidos', async () => {
+  it('descuenta todos los insumos fijos de la receta más los sabores fijos del combo', async () => {
     const { createOrderForTable, addOrderItem } = await import('@/lib/db/orders');
     const { getInventoryItemById } = await import('@/lib/db/inventory');
 
     const order = await createOrderForTable(tableId, userId);
 
-    // Pedimos 2 combos con sabor Bocadillo
+    // Pedimos 2 combos (viene como viene: 10 Bocadillo + receta fija)
     // Debe descontar:
     // - 2 Cajas
     // - 2 Bolsas
@@ -152,16 +152,6 @@ describe('productos con receta de múltiples insumos e inventario', () => {
       {
         productId: comboProductId,
         quantity: 2,
-        flavors: [
-          {
-            groupId: 'fg_sabores_combo',
-            groupName: 'Sabor de Tequeños',
-            optionId: 'opt_b',
-            optionName: 'Bocadillo',
-            inventoryProductId: insumoTeqBocadilloId,
-            units: 10,
-          },
-        ],
       },
       userId,
     );
@@ -205,22 +195,28 @@ describe('productos con receta de múltiples insumos e inventario', () => {
     expect(stockBocadillo?.stock).toBe(100); // Restaurado a 100
   });
 
-  it('permite pedir sin sabores (selección opcional) y descuenta correctamente los insumos fijos', async () => {
-    const { createOrderForTable, addOrderItem } = await import('@/lib/db/orders');
+  it('permite crear un producto con receta fija sin sabores configurados y descuenta correctamente', async () => {
+    const { createCatalogProduct } = await import('@/lib/db/products');
+    const { createOrderForTable, addOrderItem, cancelOrder } = await import('@/lib/db/orders');
     const { getInventoryItemById } = await import('@/lib/db/inventory');
+
+    const simpleProduct = await createCatalogProduct({
+      name: 'Combo Simple Sin Sabores',
+      price: 20000,
+      category: 'combosmixtos',
+      inventory_items: [
+        { inventory_product_id: insumoCajaId, units: 1 },
+        { inventory_product_id: insumoBolsaId, units: 1 },
+        { inventory_product_id: insumoSalsaId, units: 1 },
+      ],
+    });
 
     const order = await createOrderForTable(tableId, userId);
 
-    // Pedimos 1 combo SIN sabores seleccionados
-    // Debe descontar:
-    // - 1 Caja
-    // - 1 Bolsa
-    // - 1 Salsa
-    // - 0 sabores
     await addOrderItem(
       order.id,
       {
-        productId: comboProductId,
+        productId: simpleProduct.id,
         quantity: 1,
       },
       userId,
@@ -234,65 +230,8 @@ describe('productos con receta de múltiples insumos e inventario', () => {
 
     const stockSalsa = await getInventoryItemById(insumoSalsaId);
     expect(stockSalsa?.stock).toBe(29); // 30 - 1 = 29
-  });
 
-  it('permite pedir combo en modo Mitad y Mitad descontando las unidades exactas de ambos sabores', async () => {
-    const { cancelOrder, addOrderItem, getActiveOrderByTableId } = await import('@/lib/db/orders');
-    const { getInventoryItemById } = await import('@/lib/db/inventory');
-
-    const activeOrder = await getActiveOrderByTableId(tableId);
-    expect(activeOrder).not.toBeNull();
-
-    // Cancelamos la orden anterior para reiniciar stock base
-    await cancelOrder(activeOrder!.id, userId);
-
-    const { createOrderForTable } = await import('@/lib/db/orders');
-    const order = await createOrderForTable(tableId, userId);
-
-    // Pedimos 1 combo con Mitad y Mitad (5 Queso + 5 Bocadillo = 10 piezas en total)
-    await addOrderItem(
-      order.id,
-      {
-        productId: comboProductId,
-        quantity: 1,
-        flavors: [
-          {
-            groupId: 'fg_sabores_combo',
-            groupName: 'Sabor de Tequeños (Mitad 1)',
-            optionId: 'opt_q',
-            optionName: 'Queso (5 uds)',
-            inventoryProductId: insumoTeqQuesoId,
-            units: 5,
-          },
-          {
-            groupId: 'fg_sabores_combo',
-            groupName: 'Sabor de Tequeños (Mitad 2)',
-            optionId: 'opt_b',
-            optionName: 'Bocadillo (5 uds)',
-            inventoryProductId: insumoTeqBocadilloId,
-            units: 5,
-          },
-        ],
-      },
-      userId,
-    );
-
-    // Stock base: Queso=200, Bocadillo=100
-    // Tras 1 combo Mitad y Mitad:
-    // Queso: 200 - 5 = 195
-    // Bocadillo: 100 - 5 = 95
-    const stockQueso = await getInventoryItemById(insumoTeqQuesoId);
-    expect(stockQueso?.stock).toBe(195);
-
-    const stockBocadillo = await getInventoryItemById(insumoTeqBocadilloId);
-    expect(stockBocadillo?.stock).toBe(95);
-
-    // Al cancelar, ambas mitades deben regresar a su stock original
     await cancelOrder(order.id, userId);
-    const restoredQueso = await getInventoryItemById(insumoTeqQuesoId);
-    expect(restoredQueso?.stock).toBe(200);
-
-    const restoredBocadillo = await getInventoryItemById(insumoTeqBocadilloId);
-    expect(restoredBocadillo?.stock).toBe(100);
+    expect((await getInventoryItemById(insumoCajaId))?.stock).toBe(50);
   });
 });

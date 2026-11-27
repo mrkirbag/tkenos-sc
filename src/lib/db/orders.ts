@@ -16,7 +16,7 @@ import {
   productUsesAdicionales,
   sumExtrasPrice,
 } from '@/lib/orders/item-extras';
-import { parseOrderItemFlavors } from '@/lib/orders/item-flavors';
+import { parseOrderItemFlavors, resolveFixedComboFlavors } from '@/lib/orders/item-flavors';
 import { isForeignAmountWithinRate, foreignRoundingToleranceCop } from '@/lib/payments/settlement';
 import { createId } from '@/lib/utils/id';
 import { roundToCents } from '@/lib/utils/currency';
@@ -602,7 +602,8 @@ export async function createPublicOrderWithItems(
     }
 
     const validExtras = productUsesAdicionales(product.category) ? extras : [];
-    const validFlavors = parseOrderItemFlavors(cartItem.flavors);
+    const fixedFlavors = resolveFixedComboFlavors(product.flavor_groups);
+    const validFlavors = fixedFlavors.length > 0 ? fixedFlavors : parseOrderItemFlavors(cartItem.flavors);
     const notes = cartItem.notes?.trim() || null;
     const priceAtSale = product.price + sumExtrasPrice(validExtras);
     const extrasJson = validExtras.length > 0 ? JSON.stringify(validExtras) : null;
@@ -769,7 +770,8 @@ export async function addOrderItem(
     throw new Error('Este producto no admite adicionales');
   }
 
-  const validFlavors = parseOrderItemFlavors(input.flavors);
+  const fixedFlavors = resolveFixedComboFlavors(product.flavor_groups);
+  const validFlavors = fixedFlavors.length > 0 ? fixedFlavors : parseOrderItemFlavors(input.flavors);
   const notes = input.notes?.trim() || null;
   const priceAtSale = product.price + sumExtrasPrice(extras);
   const extrasJson = extras.length > 0 ? JSON.stringify(extras) : null;

@@ -4,7 +4,9 @@ import { createTestUser, setupTestDatabase, teardownTestDatabase } from '@/test/
 import { createId } from '@/lib/utils/id';
 import type { ProductFlavorGroup } from '@/lib/db/types';
 
-describe('combos con selección de sabores e inventario', () => {
+import { formatFlavorLine } from '@/lib/orders/item-flavors';
+
+describe('combos con sabores fijos e inventario', () => {
   let userId = '';
   let tableId = '';
   let insumoTeqQuesoId = '';
@@ -60,23 +62,24 @@ describe('combos con selección de sabores e inventario', () => {
       args: [insumoPastCarneId],
     });
 
-    // 2. Combo product with flavor groups
+    // 2. Combo product with fixed flavors
     const flavorGroups: ProductFlavorGroup[] = [
       {
-        id: 'fg_tequenos',
-        name: 'Sabor de Tequeños',
+        id: 'cf_bocadillo',
+        name: 'Bocadillo con Queso',
         units: 10,
         required: true,
+        allow_half_and_half: false,
         options: [
-          { id: 'opt_queso', name: 'Queso', inventory_product_id: insumoTeqQuesoId },
           { id: 'opt_bocadillo', name: 'Bocadillo con Queso', inventory_product_id: insumoTeqBocadilloId },
         ],
       },
       {
-        id: 'fg_pastelitos',
-        name: 'Sabor de Pastelitos',
+        id: 'cf_carne',
+        name: 'Carne',
         units: 10,
         required: true,
+        allow_half_and_half: false,
         options: [
           { id: 'opt_carne', name: 'Carne', inventory_product_id: insumoPastCarneId },
         ],
@@ -97,14 +100,23 @@ describe('combos con selección de sabores e inventario', () => {
     teardownTestDatabase();
   });
 
-  it('descuenta el inventario exacto según los sabores escogidos en el combo', async () => {
+  it('calcula el stock del combo según sus sabores fijos en catálogo', async () => {
+    const { getCatalogProductById } = await import('@/lib/db/products');
+    const product = await getCatalogProductById(comboProductId);
+    expect(product).not.toBeNull();
+    expect(product?.has_inventory).toBe(true);
+    // Bocadillo=100 / 10 = 10, Carne=50 / 10 = 5 -> bottleneck is 5
+    expect(product?.stock).toBe(5);
+  });
+
+  it('descuenta el inventario exacto según los sabores fijos del combo sin selección del cliente', async () => {
     const { createOrderForTable, addOrderItem } = await import('@/lib/db/orders');
     const { getInventoryItemById } = await import('@/lib/db/inventory');
 
     const order = await createOrderForTable(tableId, userId);
 
-    // Pedimos 2 combos con Bocadillo con Queso y Pastelito de Carne
-    // Debería descontar:
+    // Pedimos 2 combos sin enviar flavors desde el cliente
+    // Debe resolver los sabores fijos del combo y descontar:
     // - 2 * 10 = 20 de Tequeño Bocadillo
     // - 2 * 10 = 20 de Pastelito Carne
     // - 0 de Tequeño Queso
@@ -113,30 +125,14 @@ describe('combos con selección de sabores e inventario', () => {
       {
         productId: comboProductId,
         quantity: 2,
-        flavors: [
-          {
-            groupId: 'fg_tequenos',
-            groupName: 'Sabor de Tequeños',
-            optionId: 'opt_bocadillo',
-            optionName: 'Bocadillo con Queso',
-            inventoryProductId: insumoTeqBocadilloId,
-            units: 10,
-          },
-          {
-            groupId: 'fg_pastelitos',
-            groupName: 'Sabor de Pastelitos',
-            optionId: 'opt_carne',
-            optionName: 'Carne',
-            inventoryProductId: insumoPastCarneId,
-            units: 10,
-          },
-        ],
       },
       userId,
     );
 
     expect(item.flavors).toBeDefined();
     expect(item.flavors?.length).toBe(2);
+    expect(formatFlavorLine(item.flavors![0])).toBe('Bocadillo con Queso (10 uds)');
+    expect(formatFlavorLine(item.flavors![1])).toBe('Carne (10 uds)');
 
     const stockQueso = await getInventoryItemById(insumoTeqQuesoId);
     expect(stockQueso?.stock).toBe(100); // Intacto
@@ -148,7 +144,7 @@ describe('combos con selección de sabores e inventario', () => {
     expect(stockCarne?.stock).toBe(30); // 50 - 20 = 30
   });
 
-  it('al cancelar la orden restaura el inventario exacto de los sabores seleccionados', async () => {
+  it('al cancelar la orden restaura el inventario exacto de los sabores fijos', async () => {
     const { cancelOrder, getActiveOrderByTableId } = await import('@/lib/db/orders');
     const { getInventoryItemById } = await import('@/lib/db/inventory');
 
@@ -164,7 +160,7 @@ describe('combos con selección de sabores e inventario', () => {
     expect(stockCarne?.stock).toBe(50); // Restaurado
   });
 
-  it('permite crear pedidos públicos (storefront/carrito) con sabores y descuenta stock', async () => {
+  it('permite crear pedidos públicos (storefront/carrito) con sabores fijos y descuenta stock', async () => {
     const { createPublicOrderWithItems, listOrderItems } = await import('@/lib/db/orders');
     const { getInventoryItemById } = await import('@/lib/db/inventory');
 
@@ -177,24 +173,6 @@ describe('combos con selección de sabores e inventario', () => {
         {
           productId: comboProductId,
           quantity: 1,
-          flavors: [
-            {
-              groupId: 'fg_tequenos',
-              groupName: 'Sabor de Tequeños',
-              optionId: 'opt_queso',
-              optionName: 'Queso',
-              inventoryProductId: insumoTeqQuesoId,
-              units: 10,
-            },
-            {
-              groupId: 'fg_pastelitos',
-              groupName: 'Sabor de Pastelitos',
-              optionId: 'opt_carne',
-              optionName: 'Carne',
-              inventoryProductId: insumoPastCarneId,
-              units: 10,
-            },
-          ],
         },
       ],
     });
@@ -205,11 +183,12 @@ describe('combos con selección de sabores e inventario', () => {
     const items = await listOrderItems(order.id);
     expect(items.length).toBe(1);
     expect(items[0].flavors?.length).toBe(2);
-    expect(items[0].flavors?.[0].optionName).toBe('Queso');
+    expect(items[0].flavors?.[0].optionName).toBe('Bocadillo con Queso');
+    expect(items[0].flavors?.[1].optionName).toBe('Carne');
 
-    // Descontó 10 de Queso y 10 de Carne
-    const stockQueso = await getInventoryItemById(insumoTeqQuesoId);
-    expect(stockQueso?.stock).toBe(90); // 100 - 10 = 90
+    // Descontó 10 de Bocadillo y 10 de Carne
+    const stockBocadillo = await getInventoryItemById(insumoTeqBocadilloId);
+    expect(stockBocadillo?.stock).toBe(90); // 100 - 10 = 90
 
     const stockCarne = await getInventoryItemById(insumoPastCarneId);
     expect(stockCarne?.stock).toBe(40); // 50 - 10 = 40

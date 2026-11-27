@@ -92,6 +92,7 @@ export function parseFlavorGroups(raw: unknown): ProductFlavorGroup[] | null {
 export async function populateInventoryItemsStock<
   T extends {
     inventory_items?: ProductInventoryItem[] | null;
+    flavor_groups?: ProductFlavorGroup[] | null;
     inventory_product_id?: string | null;
     inventory_units_per_sale?: number;
     stock?: number | null;
@@ -103,6 +104,12 @@ export async function populateInventoryItemsStock<
     if (p.inventory_items && p.inventory_items.length > 0) {
       for (const it of p.inventory_items) {
         if (it.inventory_product_id) neededProductIds.add(it.inventory_product_id);
+      }
+    }
+    if (p.flavor_groups && p.flavor_groups.length > 0) {
+      for (const fg of p.flavor_groups) {
+        const invId = fg.options?.[0]?.inventory_product_id;
+        if (invId) neededProductIds.add(invId);
       }
     }
   }
@@ -122,11 +129,32 @@ export async function populateInventoryItemsStock<
   }
 
   for (const p of products) {
+    const requiredByInvId = new Map<string, number>();
+
     if (p.inventory_items && p.inventory_items.length > 0) {
-      let minPossible: number | null = null;
       for (const item of p.inventory_items) {
-        const currentStock = stockMap.get(item.inventory_product_id) ?? 0;
+        if (!item.inventory_product_id) continue;
         const units = Math.max(1, item.units || 1);
+        requiredByInvId.set(
+          item.inventory_product_id,
+          (requiredByInvId.get(item.inventory_product_id) ?? 0) + units,
+        );
+      }
+    }
+
+    if (p.flavor_groups && p.flavor_groups.length > 0) {
+      for (const fg of p.flavor_groups) {
+        const invId = fg.options?.[0]?.inventory_product_id;
+        if (!invId) continue;
+        const units = Math.max(1, fg.units || 1);
+        requiredByInvId.set(invId, (requiredByInvId.get(invId) ?? 0) + units);
+      }
+    }
+
+    if (requiredByInvId.size > 0) {
+      let minPossible: number | null = null;
+      for (const [invId, units] of requiredByInvId.entries()) {
+        const currentStock = stockMap.get(invId) ?? 0;
         const possible = Math.floor(currentStock / units);
         minPossible = minPossible === null ? possible : Math.min(minPossible, possible);
       }
