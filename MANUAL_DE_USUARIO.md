@@ -20,6 +20,7 @@
 11. [Reportes](#11-reportes)
 12. [Catálogo de Productos](#12-catálogo-de-productos)
 13. [Inventario](#13-inventario)
+    - [Categorías](#categorías)
 14. [Usuarios](#14-usuarios)
 15. [Tasas de Cambio](#15-tasas-de-cambio)
 16. [Selector de Moneda](#16-selector-de-moneda)
@@ -411,7 +412,7 @@ Esta sección está diseñada para productos o combos que traen una combinación
 ### Editar o desactivar un producto
 
 - **Editar:** Haz clic en el ícono de **lápiz ✏️** en la fila del producto, modifica cualquier dato, receta o sabores del combo y presiona **Guardar producto**.
-- **Desactivar temporalmente:** Si un producto está agotado o no se ofrecerá por unos días, no lo borres. Edítalo y desmarca la casilla **"Activo"**. Dejará de mostrarse en el menú de comandas y en la tienda en línea inmediatamente, conservando toda su configuración para reactivarlo cuando desees.
+- **Ocultar o restablecer en 1 clic (productos temporales):** Haz clic en el ícono de **ojo 👁️** en la fila del producto (o desmarca la casilla **"Activo"** al editarlo). El producto quedará marcado como **`Oculto`** en la tabla del catálogo y dejará de mostrarse en la tienda en línea y en comandas, conservando toda su configuración. Para volver a ofrecerlo (ej. en una nueva temporada), vuelve a hacer clic en el ícono de **ojo** en el panel.
 - **Eliminar definitivamente:** Haz clic en el ícono de **papelera 🗑️** y confirma la eliminación.
 
 ---
@@ -470,6 +471,20 @@ Haz clic en el ícono de **historial 🕐** de cualquier insumo para ver todos l
 
 - **Editar:** Ícono de lápiz ✏️
 - **Eliminar:** Ícono de papelera 🗑️
+
+---
+
+### Categorías
+
+Sección: **Productos → Categorías** *(Solo Administradores)*
+
+Aquí administras las categorías del **Catálogo** (tienda y comandas) y del **Inventario**.
+
+- **Crear / Editar:** Haz clic en **+ Nueva categoría** o en el **lápiz ✏️** para definir el **Nombre**, el **Orden de visualización** y en qué módulos aparece (**Catálogo y Menú** y/o **Inventario**).
+- **Ocultar o restablecer en 1 clic (categorías temporales, ej. Navidad):** Haz clic en el ícono de **ojo 👁️** en la fila de la categoría.
+  - Al desactivarla (`Oculta`), **no se borra** ni te pide reasignar sus productos. Todos los productos de esa categoría se ocultan automáticamente de la tienda pública y de comandas, pero siguen intactos en **Panel → Catálogo** y en **Panel → Categorías**.
+  - Cuando quieras volver a habilitarla, haz clic de nuevo en el ícono de **ojo** y la categoría junto con todos sus productos volverán a mostrarse.
+- **Borrado lógico y restauración:** Si una categoría **no** tiene productos ni insumos vinculados, puedes eliminarla con el ícono de **papelera 🗑️**. Para recuperarla más adelante, activa la casilla **"Ver eliminadas"** y haz clic en **Restaurar**. *(Si tiene productos o insumos vinculados, el sistema no permitirá borrarla hasta que los reasignes a otra categoría).*
 
 ---
 
@@ -598,6 +613,12 @@ En **Productos → Catálogo**, crea o edita el combo. En la sección **Sabores 
 
 **¿Cómo se descuenta el inventario si vendo un combo con varios sabores?**
 El sistema descuenta automáticamente las unidades exactas de cada sabor configurado en el combo (multiplicadas por la cantidad vendida), además de los insumos fijos de empaque (cajas, bolsas, salsas). Si agregas el insumo en **Sabores del combo**, no lo repitas en **Insumos fijos a descontar** para evitar un doble descuento.
+
+**¿Cómo manejo productos o categorías temporales (ej. Navidad) sin borrarlos?**
+En **Productos → Catálogo** o **Productos → Categorías**, haz clic en el ícono de **ojo 👁️** de la fila para ocultarlos temporalmente. Seguirán visibles en el panel con la etiqueta **`Oculto` / `Oculta`** para que puedas restablecerlos en 1 clic cuando vuelva la temporada. Si ocultas una categoría completa, todos sus productos se ocultan automáticamente de la tienda y comandas.
+
+**¿Por qué no me deja eliminar una categoría?**
+Por seguridad, el sistema no permite eliminar categorías que tengan productos o insumos vinculados. Si es temporal, usa el botón de **ojo 👁️** para ocultarla sin perder nada; si deseas borrarla definitivamente, primero reasigna esos productos o insumos a otra categoría.
 
 **¿Cómo asocio cajas, salsas o bolsas para que se descuenten solas con cada venta?**
 En la edición del producto en el Catálogo, usa la sección **Insumos fijos a descontar (opcional)**. Haz clic en **+ Agregar Insumo**, elige el insumo (ej: "Caja Combo 24" o "Salsa Tártara") y especifica cuántas unidades se descuentan por cada venta.

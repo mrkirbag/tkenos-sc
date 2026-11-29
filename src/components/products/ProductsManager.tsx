@@ -1,15 +1,16 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { Loader2, Pencil, Plus, Search, Trash2, X, Image as ImageIcon, Upload, XCircle, Layers } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Pencil, Plus, Search, Trash2, X, Image as ImageIcon, Upload, XCircle, Layers } from 'lucide-react';
 
 import { brand } from '@/data/brand';
 import {
   getInventoryCategoryLabel,
   getInventoryUnitLabel,
   getMenuCategoryLabel,
-  inventoryCategories,
-  menuCategories,
+  inventoryCategories as defaultInventoryCategories,
+  menuCategories as defaultMenuCategories,
 } from '@/data/product-categories';
+import { useCategories } from '@/lib/hooks/queries/useCategories';
 import { useToast } from '@/components/providers/ToastProvider';
 import { Alert, EmptyState, SkeletonTable } from '@/components/ui/Feedback';
 import Modal from '@/components/ui/Modal';
@@ -54,7 +55,7 @@ type ProductFormState = {
 const emptyForm: ProductFormState = {
   name: '',
   price: '',
-  category: menuCategories[0]?.id ?? 'entradas',
+  category: defaultMenuCategories[0]?.id ?? 'tkelunch',
   image_url: '',
   description: '',
   active: true,
@@ -76,6 +77,27 @@ function ProductsManager() {
   const toast = useToast();
   const { products, isLoading, error: loadError } = useProducts();
   const { items: inventoryItems } = useInventory();
+  const { categories: allDbCategories } = useCategories({
+    includeDeleted: true,
+    includeInactive: true,
+  });
+
+  const allCategoryLabels = useMemo(
+    () => allDbCategories.map((c) => ({ id: c.id, label: c.name })),
+    [allDbCategories],
+  );
+  const menuCategories = useMemo(() => {
+    const active = allDbCategories
+      .filter((c) => !c.deleted_at && c.active && c.show_in_menu)
+      .map((c) => ({ id: c.id, label: c.name }));
+    return active.length > 0 ? active : defaultMenuCategories;
+  }, [allDbCategories]);
+  const inventoryCategories = useMemo(() => {
+    const active = allDbCategories
+      .filter((c) => !c.deleted_at && c.active && c.show_in_inventory)
+      .map((c) => ({ id: c.id, label: c.name }));
+    return active.length > 0 ? active : defaultInventoryCategories;
+  }, [allDbCategories]);
   const [formError, setFormError] = useState('');
   const [formMode, setFormMode] = useState<FormMode | null>(null);
   const [editingProduct, setEditingProduct] = useState<CatalogProduct | null>(null);
@@ -91,7 +113,7 @@ function ProductsManager() {
     return products.filter((product) => {
       if (categoryFilter !== 'all' && product.category !== categoryFilter) return false;
       if (!query) return true;
-      const categoryLabel = getMenuCategoryLabel(product.category).toLowerCase();
+      const categoryLabel = getMenuCategoryLabel(product.category, allCategoryLabels).toLowerCase();
       const priceLabel = formatPrice(product.price).toLowerCase();
       return (
         product.name.toLowerCase().includes(query) ||
@@ -99,7 +121,7 @@ function ProductsManager() {
         priceLabel.includes(query)
       );
     });
-  }, [products, categoryFilter, searchQuery]);
+  }, [products, categoryFilter, searchQuery, allCategoryLabels]);
 
   const saveMutation = useMutation({
     mutationFn: async (payload: {
@@ -125,6 +147,24 @@ function ProductsManager() {
     onError: (err) => setFormError(err instanceof Error ? err.message : 'No se pudo guardar el producto'),
   });
 
+  const toggleActiveMutation = useMutation({
+    mutationFn: async (product: CatalogProduct) => {
+      const response = await fetch(`/api/products/${product.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ active: !product.active }),
+      });
+      if (!response.ok) throw new Error(await parseError(response));
+      return !product.active;
+    },
+    onSuccess: (nextActive) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.products });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.menuProducts });
+      toast.success(nextActive ? 'Producto activado' : 'Producto ocultado');
+    },
+    onError: (err) => setFormError(err instanceof Error ? err.message : 'No se pudo actualizar el estado'),
+  });
+
   const deleteMutation = useMutation({
     mutationFn: async (productId: string) => {
       const response = await fetch(`/api/products/${productId}`, { method: 'DELETE' });
@@ -147,7 +187,10 @@ function ProductsManager() {
   function openCreateForm() {
     setFormMode('create');
     setEditingProduct(null);
-    setForm(emptyForm);
+    setForm({
+      ...emptyForm,
+      category: menuCategories[0]?.id ?? emptyForm.category,
+    });
     setFormError('');
   }
 
@@ -483,7 +526,12 @@ function ProductsManager() {
                         </div>
                       )}
                       <div>
-                        <span className="catalog-manager__name">{product.name}</span>
+                        <span className="catalog-manager__name">
+                          {product.name}
+                          {!product.active && (
+                            <span className="catalog-manager__inactive-badge">Oculto</span>
+                          )}
+                        </span>
                         {product.description && <span className="catalog-manager__description-text">{product.description}</span>}
                         {product.inventory_items && product.inventory_items.length > 0 ? (
                           <span className="catalog-manager__inventory-link">
@@ -516,7 +564,7 @@ function ProductsManager() {
                   </td>
                   <td data-label="Categoría">
                     <span className="catalog-manager__badge">
-                      {getMenuCategoryLabel(product.category)}
+                      {getMenuCategoryLabel(product.category, allCategoryLabels)}
                     </span>
                   </td>
                   <td data-label="Precio">
@@ -524,6 +572,22 @@ function ProductsManager() {
                   </td>
                   <td data-label="Acciones">
                     <div className="catalog-manager__actions">
+                      <button
+                        type="button"
+                        className="catalog-manager__action"
+                        onClick={() => toggleActiveMutation.mutate(product)}
+                        disabled={toggleActiveMutation.isPending}
+                        aria-label={
+                          product.active ? `Ocultar ${product.name}` : `Activar ${product.name}`
+                        }
+                        title={
+                          product.active
+                            ? 'Ocultar temporalmente (sin borrar)'
+                            : 'Restablecer en menú y tienda'
+                        }
+                      >
+                        {product.active ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
                       <button
                         type="button"
                         className="catalog-manager__action"
@@ -744,7 +808,7 @@ function ProductsManager() {
                               <optgroup label="Otros insumos">
                                 {otherItems.map((inv) => (
                                   <option key={inv.id} value={inv.id}>
-                                    {inv.name} — {inv.stock} {getInventoryUnitLabel(inv.unit).toLowerCase()} ({getInventoryCategoryLabel(inv.category)})
+                                    {inv.name} — {inv.stock} {getInventoryUnitLabel(inv.unit).toLowerCase()} ({getInventoryCategoryLabel(inv.category, allCategoryLabels)})
                                   </option>
                                 ))}
                               </optgroup>
@@ -867,7 +931,7 @@ function ProductsManager() {
                               <optgroup label="Otros insumos">
                                 {otherItems.map((inv) => (
                                   <option key={inv.id} value={inv.id}>
-                                    {inv.name} — {inv.stock} {getInventoryUnitLabel(inv.unit).toLowerCase()} ({getInventoryCategoryLabel(inv.category)})
+                                    {inv.name} — {inv.stock} {getInventoryUnitLabel(inv.unit).toLowerCase()} ({getInventoryCategoryLabel(inv.category, allCategoryLabels)})
                                   </option>
                                 ))}
                               </optgroup>

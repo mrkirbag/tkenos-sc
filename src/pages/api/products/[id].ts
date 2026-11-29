@@ -62,7 +62,11 @@ export const PATCH: APIRoute = async (context) => {
     return Response.json({ error: 'Precio inválido' }, { status: 400 });
   }
 
-  if (category !== undefined && !isValidMenuCategory(category)) {
+  if (
+    category !== undefined &&
+    category !== target.category &&
+    !(await isValidMenuCategory(category))
+  ) {
     return Response.json({ error: 'Categoría inválida' }, { status: 400 });
   }
 

@@ -1,6 +1,7 @@
 ---
 import { brand, brandCssVariablesStyle } from "@/data/brand";
 import { getMenuCategoryLabel } from "@/data/product-categories";
+import { getCategoryById } from "@/lib/db/categories";
 import {
   getActiveMenuProductById,
   listActiveMenuProducts,
@@ -35,9 +36,10 @@ if (!product) {
 
 const productImageUrl = getProxiedImageUrl(product.image_url);
 
-const [allProducts, exchangeRates] = await Promise.all([
+const [allProducts, exchangeRates, dbCategory] = await Promise.all([
   listActiveMenuProducts(),
   getExchangeRates(),
+  getCategoryById(product.category),
 ]);
 
 const storeIsOpen = isStoreOpen(
@@ -61,7 +63,7 @@ const multipleGroupIds = modifierGroups
   .filter((group) => group.mode === "multiple")
   .map((group) => group.id);
 
-const categoryLabel = getMenuCategoryLabel(product.category);
+const categoryLabel = dbCategory?.name ?? getMenuCategoryLabel(product.category);
 const title = `${product.name} | ${brand.name}`;
 
 const isOutOfStock = Boolean(

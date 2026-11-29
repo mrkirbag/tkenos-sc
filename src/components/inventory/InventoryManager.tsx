@@ -19,9 +19,10 @@ import { useMemo, useState } from 'react';
 import {
   getInventoryCategoryLabel,
   getInventoryUnitLabel,
-  inventoryCategories,
+  inventoryCategories as defaultInventoryCategories,
   inventoryUnits,
 } from '@/data/product-categories';
+import { useCategories } from '@/lib/hooks/queries/useCategories';
 import { useToast } from '@/components/providers/ToastProvider';
 import { Alert, EmptyState, SkeletonTable } from '@/components/ui/Feedback';
 import Modal from '@/components/ui/Modal';
@@ -58,8 +59,8 @@ type MovementFormState = {
 
 const emptyItemForm: ItemFormState = {
   name: '',
-  category: inventoryCategories[0]?.id ?? 'entradas',
-  unit: inventoryUnits[0]?.id ?? 'cajas',
+  category: defaultInventoryCategories[0]?.id ?? 'combos',
+  unit: inventoryUnits[0]?.id ?? 'unidades',
   stock: '0',
   min_stock: '5',
 };
@@ -203,6 +204,21 @@ function InventoryManager({ role = 'admin' }: InventoryManagerProps) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const { categories: allDbCategories } = useCategories({
+    includeDeleted: true,
+    includeInactive: true,
+  });
+
+  const allCategoryLabels = useMemo(
+    () => allDbCategories.map((c) => ({ id: c.id, label: c.name })),
+    [allDbCategories],
+  );
+  const inventoryCategories = useMemo(() => {
+    const active = allDbCategories
+      .filter((c) => !c.deleted_at && c.active && c.show_in_inventory)
+      .map((c) => ({ id: c.id, label: c.name }));
+    return active.length > 0 ? active : defaultInventoryCategories;
+  }, [allDbCategories]);
   const [historyDateFrom, setHistoryDateFrom] = useState('');
   const [historyDateTo, setHistoryDateTo] = useState('');
 
@@ -242,7 +258,7 @@ function InventoryManager({ role = 'admin' }: InventoryManagerProps) {
       if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
       if (!query) return true;
 
-      const categoryLabel = getInventoryCategoryLabel(item.category).toLowerCase();
+      const categoryLabel = getInventoryCategoryLabel(item.category, allCategoryLabels).toLowerCase();
       const unitLabel = getInventoryUnitLabel(item.unit).toLowerCase();
 
       return (
@@ -253,7 +269,7 @@ function InventoryManager({ role = 'admin' }: InventoryManagerProps) {
         String(item.min_stock).includes(query)
       );
     });
-  }, [items, categoryFilter, searchQuery]);
+  }, [items, categoryFilter, searchQuery, allCategoryLabels]);
 
   const saveItemMutation = useMutation({
     mutationFn: async (payload: {
@@ -332,7 +348,10 @@ function InventoryManager({ role = 'admin' }: InventoryManagerProps) {
   function openCreateForm() {
     setFormMode('create');
     setSelectedItem(null);
-    setItemForm(emptyItemForm);
+    setItemForm({
+      ...emptyItemForm,
+      category: inventoryCategories[0]?.id ?? emptyItemForm.category,
+    });
     setFormError('');
   }
 
@@ -527,7 +546,7 @@ function InventoryManager({ role = 'admin' }: InventoryManagerProps) {
                   </td>
                   <td data-label="Categoría">
                     <span className="inventory-manager__badge">
-                      {getInventoryCategoryLabel(item.category)}
+                      {getInventoryCategoryLabel(item.category, allCategoryLabels)}
                     </span>
                   </td>
                   <td data-label="Stock">

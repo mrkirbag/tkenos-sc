@@ -11,7 +11,10 @@ export type InventoryUnit = {
   label: string;
 };
 
-/** Categorías unificadas de productos (catálogo, menú e inventario). */
+/**
+ * Categorías por defecto. Solo se usan para sembrar la tabla `categories` la primera vez
+ * y como respaldo de etiquetas. Las categorías reales se administran en Panel → Categorías.
+ */
 export const productCategories: ProductCategory[] = [
   { id: 'tkelunch', label: 'Tke Lunch' },
   { id: 'pastelitos', label: 'Pastelitos' },
@@ -71,17 +74,30 @@ const LEGACY_INVENTORY_CATEGORY_LABELS: Record<string, string> = {
   paqueteria: 'Paquetería',
 };
 
-export function getMenuCategoryLabel(id: string): string {
+export function getMenuCategoryLabel(id: string, categories?: ProductCategory[]): string {
   return (
+    categories?.find((c) => c.id === id)?.label ??
     menuCategories.find((c) => c.id === id)?.label ??
     LEGACY_MENU_CATEGORY_LABELS[id] ??
     id
   );
 }
 
-export function getInventoryCategoryLabel(id: string): string {
+export function getInventoryCategoryLabel(id: string, categories?: ProductCategory[]): string {
   return (
+    categories?.find((c) => c.id === id)?.label ??
     inventoryCategories.find((c) => c.id === id)?.label ??
+    LEGACY_INVENTORY_CATEGORY_LABELS[id] ??
+    id
+  );
+}
+
+/** Etiqueta por defecto para una categoría (usada al sembrar/vincular la tabla `categories`). */
+export function getLegacyCategoryLabel(id: string): string {
+  return (
+    menuCategories.find((c) => c.id === id)?.label ??
+    inventoryCategories.find((c) => c.id === id)?.label ??
+    LEGACY_MENU_CATEGORY_LABELS[id] ??
     LEGACY_INVENTORY_CATEGORY_LABELS[id] ??
     id
   );

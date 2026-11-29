@@ -6,6 +6,12 @@ import { fileURLToPath } from 'node:url';
 
 import { createClient, type Client } from '@libsql/client';
 
+import {
+  getLegacyCategoryLabel,
+  inventoryCategories as defaultInventoryCategories,
+  productCategories as defaultMenuCategories,
+} from '../../data/product-categories';
+
 async function columnExists(
   db: Client,
   table: string,
@@ -380,6 +386,93 @@ async function migrateUserRoles(db: Client): Promise<void> {
 }
 
 
+async function migrateCategories(db: Client): Promise<void> {
+  if (!(await tableExists(db, 'categories'))) {
+    await db.execute(`
+      CREATE TABLE categories (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        show_in_menu BOOLEAN NOT NULL DEFAULT TRUE,
+        show_in_inventory BOOLEAN NOT NULL DEFAULT FALSE,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        active BOOLEAN NOT NULL DEFAULT TRUE,
+        deleted_at DATETIME,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    console.log('✓ categories');
+  } else if (!(await columnExists(db, 'categories', 'active'))) {
+    await db.execute('ALTER TABLE categories ADD COLUMN active BOOLEAN NOT NULL DEFAULT TRUE');
+    console.log('✓ categories.active');
+  }
+
+  const countResult = await db.execute('SELECT COUNT(*) AS count FROM categories');
+  const isEmpty = Number(countResult.rows[0]?.count ?? 0) === 0;
+
+  if (isEmpty) {
+    // Unión de las categorías actuales del catálogo (menú) y del inventario, conservando sus ids
+    const seed = new Map<string, { name: string; menu: boolean; inventory: boolean; order: number }>();
+    let order = 0;
+
+    for (const category of defaultMenuCategories) {
+      seed.set(category.id, { name: category.label, menu: true, inventory: false, order: order++ });
+    }
+
+    for (const category of defaultInventoryCategories) {
+      const existing = seed.get(category.id);
+      if (existing) {
+        existing.inventory = true;
+      } else {
+        seed.set(category.id, { name: category.label, menu: false, inventory: true, order: order++ });
+      }
+    }
+
+    for (const [id, data] of seed) {
+      await db.execute({
+        sql: `INSERT INTO categories (id, name, show_in_menu, show_in_inventory, sort_order)
+              VALUES (?, ?, ?, ?, ?)`,
+        args: [id, data.name, data.menu ? 1 : 0, data.inventory ? 1 : 0, data.order],
+      });
+    }
+    console.log('✓ categories seed');
+  }
+
+  // Vincula cualquier categoría usada por productos/insumos que aún no exista en la tabla
+  if (await tableExists(db, 'products')) {
+    const used = await db.execute(`
+      SELECT category,
+             MAX(CASE WHEN requires_inventory = 0 THEN 1 ELSE 0 END) AS used_in_menu,
+             MAX(CASE WHEN requires_inventory = 1 THEN 1 ELSE 0 END) AS used_in_inventory
+      FROM products
+      WHERE category IS NOT NULL AND TRIM(category) <> ''
+        AND category NOT IN (SELECT id FROM categories)
+      GROUP BY category
+    `);
+
+    if (used.rows.length > 0) {
+      const maxOrderResult = await db.execute('SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM categories');
+      let nextOrder = Number(maxOrderResult.rows[0]?.max_order ?? 0) + 1;
+
+      for (const row of used.rows) {
+        const id = String(row.category);
+        await db.execute({
+          sql: `INSERT OR IGNORE INTO categories (id, name, show_in_menu, show_in_inventory, sort_order)
+                VALUES (?, ?, ?, ?, ?)`,
+          args: [
+            id,
+            getLegacyCategoryLabel(id),
+            Number(row.used_in_menu) ? 1 : 0,
+            Number(row.used_in_inventory) ? 1 : 0,
+            nextOrder++,
+          ],
+        });
+      }
+      console.log(`✓ categories vinculadas desde productos (${used.rows.length})`);
+    }
+  }
+}
+
 function parseSqlStatements(sql: string): string[] {
   return sql
     .split(';')
@@ -625,6 +718,8 @@ export async function runMigrations(dbClient?: Client): Promise<void> {
     await db.execute('ALTER TABLE order_items ADD COLUMN flavors TEXT');
     console.log('✓ order_items.flavors');
   }
+
+  await migrateCategories(db);
 
   console.log('Migraciones completadas.');
 }

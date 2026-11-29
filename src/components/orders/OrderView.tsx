@@ -20,7 +20,11 @@ import {
   XCircle,
 } from 'lucide-react';
 
-import { getMenuCategoryLabel, menuCategories } from '@/data/product-categories';
+import {
+  getMenuCategoryLabel,
+  menuCategories as defaultMenuCategories,
+} from '@/data/product-categories';
+import { useCategories } from '@/lib/hooks/queries/useCategories';
 import MultiCurrencyPrice from '@/components/ui/MultiCurrencyPrice';
 import KitchenTicketModal from '@/components/orders/KitchenTicketModal';
 import SaleTicketModal from '@/components/tickets/SaleTicketModal';
@@ -104,6 +108,11 @@ function OrderView({ orderId, canDeliver = false }: OrderViewProps) {
   const [actingAction, setActingAction] = useState<ActingAction | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const { categories: dbMenuCategories } = useCategories({ scope: 'menu' });
+  const menuCategories = useMemo(() => {
+    const active = dbMenuCategories.map((c) => ({ id: c.id, label: c.name }));
+    return active.length > 0 ? active : defaultMenuCategories;
+  }, [dbMenuCategories]);
   const [addForm, setAddForm] = useState<AddItemForm | null>(null);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [kitchenTicketOpen, setKitchenTicketOpen] = useState(false);
@@ -143,14 +152,14 @@ function OrderView({ orderId, canDeliver = false }: OrderViewProps) {
       if (categoryFilter !== 'all' && product.category !== categoryFilter) return false;
       if (!query) return true;
 
-      const categoryLabel = getMenuCategoryLabel(product.category).toLowerCase();
+      const categoryLabel = getMenuCategoryLabel(product.category, menuCategories).toLowerCase();
       return (
         product.name.toLowerCase().includes(query) ||
         categoryLabel.includes(query) ||
         formatPrice(product.price).toLowerCase().includes(query)
       );
     });
-  }, [products, categoryFilter, searchQuery]);
+  }, [products, categoryFilter, searchQuery, menuCategories]);
 
   const invalidateOrder = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.order(orderId) });
@@ -612,7 +621,7 @@ function OrderView({ orderId, canDeliver = false }: OrderViewProps) {
                     >
                       <span className="order-view__product-name">{product.name}</span>
                       <span className="order-view__product-category">
-                        {getMenuCategoryLabel(product.category)}
+                        {getMenuCategoryLabel(product.category, menuCategories)}
                       </span>
                       {isOutOfStock && (
                         <span className="order-view__stock-badge order-view__stock-badge--empty">

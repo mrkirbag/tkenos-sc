@@ -47,7 +47,11 @@ export const PATCH: APIRoute = async (context) => {
     return Response.json({ error: 'El nombre debe tener al menos 2 caracteres' }, { status: 400 });
   }
 
-  if (category !== undefined && !isValidInventoryCategory(category)) {
+  if (
+    category !== undefined &&
+    category !== target.category &&
+    !(await isValidInventoryCategory(category))
+  ) {
     return Response.json({ error: 'Categoría inválida' }, { status: 400 });
   }
 

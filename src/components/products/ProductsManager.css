@@ -564,6 +564,19 @@
   color: var(--color-primary-foreground);
 }
 
+.catalog-manager__inactive-badge {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 18%, var(--color-primary));
+  color: var(--color-warning);
+  font-size: 0.7rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
 .catalog-manager__inventory-link {
   display: block;
   margin-top: 0.25rem;

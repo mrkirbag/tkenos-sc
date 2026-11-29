@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 
 import { requireAdmin } from '@/lib/auth/require-admin';
+import { categoryExists } from '@/lib/db/categories';
 import {
   createCatalogProduct,
   getProductByName,
@@ -14,7 +15,7 @@ export const GET: APIRoute = async (context) => {
 
   const category = context.url.searchParams.get('category') ?? undefined;
 
-  if (category && !isValidMenuCategory(category)) {
+  if (category && !(await categoryExists(category))) {
     return Response.json({ error: 'Categoría inválida' }, { status: 400 });
   }
 
@@ -56,7 +57,7 @@ export const POST: APIRoute = async (context) => {
     return Response.json({ error: 'Precio inválido' }, { status: 400 });
   }
 
-  if (!category || !isValidMenuCategory(category)) {
+  if (!category || !(await isValidMenuCategory(category))) {
     return Response.json({ error: 'Categoría inválida' }, { status: 400 });
   }
 

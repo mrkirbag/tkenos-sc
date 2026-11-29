@@ -1,9 +1,7 @@
-import {
-  isValidInventoryCategory,
-  isValidInventoryUnit,
-} from '@/data/product-categories';
+import { isValidInventoryUnit } from '@/data/product-categories';
 import { createId } from '@/lib/utils/id';
 
+import { isValidInventoryCategory } from './categories';
 import { db } from './client';
 import { ensureMigrations } from './init';
 import type { SqlArgs } from './sql';

@@ -11,5 +11,10 @@ export const queryKeys = {
   invoices: ['invoices'] as const,
   products: ['products'] as const,
   inventory: ['inventory'] as const,
+  categories: (params?: {
+    scope?: string;
+    includeDeleted?: boolean;
+    includeInactive?: boolean;
+  }) => ['categories', params ?? {}] as const,
   users: ['users'] as const,
 };

@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 
 import { requireRoles } from '@/lib/auth/require-roles';
+import { categoryExists } from '@/lib/db/categories';
 import {
   createInventoryItem,
   getInventoryItemByName,
@@ -18,7 +19,7 @@ export const GET: APIRoute = async (context) => {
 
   const category = context.url.searchParams.get('category') ?? undefined;
 
-  if (category && !isValidInventoryCategory(category)) {
+  if (category && !(await categoryExists(category))) {
     return Response.json({ error: 'Categoría inválida' }, { status: 400 });
   }
 
@@ -54,7 +55,7 @@ export const POST: APIRoute = async (context) => {
     return Response.json({ error: 'El nombre debe tener al menos 2 caracteres' }, { status: 400 });
   }
 
-  if (!category || !isValidInventoryCategory(category)) {
+  if (!category || !(await isValidInventoryCategory(category))) {
     return Response.json({ error: 'Categoría inválida' }, { status: 400 });
   }
 

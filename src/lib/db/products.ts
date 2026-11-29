@@ -1,6 +1,6 @@
-import { isValidMenuCategory } from '@/data/product-categories';
 import { createId } from '@/lib/utils/id';
 
+import { categoryExists, isValidMenuCategory } from './categories';
 import { db } from './client';
 import { ensureMigrations } from './init';
 import { getInventoryItemById } from './inventory';
@@ -280,12 +280,14 @@ export async function validateInventoryConfiguration(
   inventoryItems?: ProductInventoryItem[] | null,
   legacyInventoryProductId?: string | null,
   legacyUnitsPerSale?: number,
+  allowExistingCategory = false,
 ): Promise<{
   inventory_items: ProductInventoryItem[] | null;
   inventory_product_id: string | null;
   inventory_units_per_sale: number;
 }> {
-  if (!isValidMenuCategory(category)) {
+  const validMenu = await isValidMenuCategory(category);
+  if (!validMenu && !(allowExistingCategory && (await categoryExists(category)))) {
     throw new Error('Categoría inválida');
   }
 
@@ -517,6 +519,7 @@ export async function updateCatalogProduct(
       rawItems,
       rawProductId,
       rawUnits,
+      input.category === undefined || input.category === current.category,
     );
 
     fields.push('inventory_product_id = ?');
@@ -586,8 +589,10 @@ export async function getActiveMenuProductById(id: string): Promise<Product | nu
                  p.inventory_product_id, p.inventory_units_per_sale, p.inventory_items, p.flavor_groups,
                  inv.stock AS inventory_stock
           FROM products p
+          LEFT JOIN categories c ON c.id = p.category
           LEFT JOIN inventory inv ON inv.product_id = COALESCE(p.inventory_product_id, CASE WHEN p.requires_inventory = 1 THEN p.id ELSE NULL END)
           WHERE p.id = ? AND p.requires_inventory = 0 AND p.active = 1
+            AND (c.id IS NULL OR (c.active = 1 AND c.deleted_at IS NULL))
           LIMIT 1`,
     args: [id],
   });
@@ -606,8 +611,10 @@ export async function listActiveMenuProducts(): Promise<Product[]> {
                  p.inventory_product_id, p.inventory_units_per_sale, p.inventory_items, p.flavor_groups,
                  inv.stock AS inventory_stock
           FROM products p
+          LEFT JOIN categories c ON c.id = p.category
           LEFT JOIN inventory inv ON inv.product_id = COALESCE(p.inventory_product_id, CASE WHEN p.requires_inventory = 1 THEN p.id ELSE NULL END)
           WHERE p.requires_inventory = 0 AND p.active = 1
+            AND (c.id IS NULL OR (c.active = 1 AND c.deleted_at IS NULL))
           ORDER BY p.category ASC, p.name ASC`,
     args: [],
   });

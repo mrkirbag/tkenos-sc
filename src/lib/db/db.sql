@@ -15,12 +15,25 @@ CREATE TABLE tables (
     status TEXT CHECK(status IN ('libre', 'ocupada', 'limpieza')) DEFAULT 'libre'
 );
 
+-- Categorías editables (catálogo / menú e inventario). products.category referencia categories.id
+CREATE TABLE categories (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    show_in_menu BOOLEAN NOT NULL DEFAULT TRUE,
+    show_in_inventory BOOLEAN NOT NULL DEFAULT FALSE,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    deleted_at DATETIME, -- Borrado lógico
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Catálogo de Comida y Bebidas
 CREATE TABLE products (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     price REAL NOT NULL,
-    category TEXT NOT NULL,
+    category TEXT NOT NULL, -- Referencia lógica a categories.id
     image_url TEXT,
     description TEXT,
     requires_inventory BOOLEAN DEFAULT FALSE,

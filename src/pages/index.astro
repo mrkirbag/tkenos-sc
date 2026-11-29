@@ -1,6 +1,6 @@
 ---
 import { brand, brandCssVariablesStyle } from "@/data/brand";
-import { menuCategories } from "@/data/product-categories";
+import { listCategories } from "@/lib/db/categories";
 import { listActiveMenuProducts } from "@/lib/db/products";
 import { getExchangeRates } from "@/lib/db/exchange-rates";
 import { isStoreOpen } from "@/lib/utils/schedule";
@@ -9,9 +9,10 @@ import CartDrawer from "@/components/cart/CartDrawer";
 import CurrencySwitch from "@/components/currency/CurrencySwitch.astro";
 import "@/styles/global.css";
 
-const [products, exchangeRates] = await Promise.all([
+const [products, exchangeRates, dbMenuCategories] = await Promise.all([
   listActiveMenuProducts(),
   getExchangeRates(),
+  listCategories({ scope: "menu" }),
 ]);
 
 const storeIsOpen = isStoreOpen(
@@ -19,10 +20,10 @@ const storeIsOpen = isStoreOpen(
   brand.contact.closingHour,
 );
 
-const categories = menuCategories
+const categories = dbMenuCategories
   .map((category) => ({
     id: category.id,
-    label: category.label,
+    label: category.name,
     products: products
       .filter((product) => product.category === category.id)
       .sort((a, b) => a.name.localeCompare(b.name)),
@@ -456,7 +457,7 @@ const structuredData = {
 
                 <div class="menu-grid">
                   {category.products.map((product) => (
-                    <Card product={product} />
+                    <Card product={product} badge={category.label} />
                   ))}
                 </div>
               </section>
