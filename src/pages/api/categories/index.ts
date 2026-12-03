@@ -13,11 +13,10 @@ export const GET: APIRoute = async (context) => {
   const scope: CategoryScope | undefined =
     scopeParam === 'menu' || scopeParam === 'inventory' ? scopeParam : undefined;
 
-  // Solo el administrador puede ver las categorías eliminadas o inactivas
+  // Las categorías eliminadas son solo para admin; las inactivas (ocultas al público) pueden verse en el panel
   const includeDeleted =
     session.role === 'admin' && context.url.searchParams.get('includeDeleted') === '1';
-  const includeInactive =
-    session.role === 'admin' && context.url.searchParams.get('includeInactive') === '1';
+  const includeInactive = context.url.searchParams.get('includeInactive') === '1';
 
   const categories = await listCategories({ includeDeleted, includeInactive, scope });
   return Response.json({ categories });

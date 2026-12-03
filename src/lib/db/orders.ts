@@ -31,6 +31,8 @@ import {
   getActiveMenuProductById,
   getActiveMenuProductsByIds,
   getMenuProductInventoryLink,
+  getPanelMenuProductById,
+  getPanelMenuProductsByIds,
 } from './products';
 import { countActiveOrdersForTable, getTableById } from './tables';
 import { assertCashRegisterOpen } from './cash-registers';
@@ -201,11 +203,16 @@ async function resolveDeductionsForStoredItem(
   return mergeInventoryDeductions(deductions);
 }
 
-async function resolveExtrasFromIds(ids: string[]): Promise<OrderItemExtra[]> {
+async function resolveExtrasFromIds(
+  ids: string[],
+  includeInactive = false,
+): Promise<OrderItemExtra[]> {
   const uniqueIds = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
   if (uniqueIds.length === 0) return [];
 
-  const products = await getActiveMenuProductsByIds(uniqueIds);
+  const products = includeInactive
+    ? await getPanelMenuProductsByIds(uniqueIds)
+    : await getActiveMenuProductsByIds(uniqueIds);
   if (products.length !== uniqueIds.length) {
     throw new Error('Uno o más adicionales no están disponibles');
   }
@@ -755,7 +762,7 @@ export async function addOrderItem(
 ): Promise<OrderItemWithProduct> {
   const order = await assertOrderEditable(orderId);
 
-  const product = await getActiveMenuProductById(input.productId);
+  const product = await getPanelMenuProductById(input.productId);
   if (!product) {
     throw new Error('Producto no disponible en el catálogo');
   }
@@ -765,7 +772,7 @@ export async function addOrderItem(
     throw new Error('Cantidad inválida');
   }
 
-  const extras = await resolveExtrasFromIds(input.adicionalIds ?? []);
+  const extras = await resolveExtrasFromIds(input.adicionalIds ?? [], true);
   if (extras.length > 0 && !productUsesAdicionales(product.category)) {
     throw new Error('Este producto no admite adicionales');
   }

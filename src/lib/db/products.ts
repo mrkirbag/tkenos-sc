@@ -559,6 +559,69 @@ export async function deleteCatalogProduct(id: string): Promise<boolean> {
   return success;
 }
 
+/** Productos del menú por IDs para comandas del panel (incluye productos/categorías ocultos al público). */
+export async function getPanelMenuProductsByIds(ids: string[]): Promise<Product[]> {
+  await ensureMigrations();
+  const uniqueIds = [...new Set(ids.filter(Boolean))];
+  if (uniqueIds.length === 0) return [];
+
+  const placeholders = uniqueIds.map(() => '?').join(', ');
+  const result = await db.execute({
+    sql: `SELECT p.id, p.name, p.price, p.category, p.image_url, p.description, p.requires_inventory, p.active,
+                 p.inventory_product_id, p.inventory_units_per_sale, p.inventory_items, p.flavor_groups,
+                 inv.stock AS inventory_stock
+          FROM products p
+          LEFT JOIN inventory inv ON inv.product_id = COALESCE(p.inventory_product_id, CASE WHEN p.requires_inventory = 1 THEN p.id ELSE NULL END)
+          WHERE p.id IN (${placeholders}) AND p.requires_inventory = 0`,
+    args: uniqueIds,
+  });
+
+  const products = result.rows.map((row) => mapMenuProduct(row as Record<string, unknown>));
+  await populateInventoryItemsStock(products);
+  return products;
+}
+
+/** Producto del menú por ID para comandas del panel (incluye productos/categorías ocultos al público). */
+export async function getPanelMenuProductById(id: string): Promise<Product | null> {
+  await ensureMigrations();
+  const result = await db.execute({
+    sql: `SELECT p.id, p.name, p.price, p.category, p.image_url, p.description, p.requires_inventory, p.active,
+                 p.inventory_product_id, p.inventory_units_per_sale, p.inventory_items, p.flavor_groups,
+                 inv.stock AS inventory_stock
+          FROM products p
+          LEFT JOIN inventory inv ON inv.product_id = COALESCE(p.inventory_product_id, CASE WHEN p.requires_inventory = 1 THEN p.id ELSE NULL END)
+          WHERE p.id = ? AND p.requires_inventory = 0
+          LIMIT 1`,
+    args: [id],
+  });
+
+  if (result.rows.length === 0) return null;
+  const product = mapMenuProduct(result.rows[0] as Record<string, unknown>);
+  await populateInventoryItemsStock([product]);
+  return product;
+}
+
+/** Productos del menú para comandas del panel (incluye productos/categorías ocultos al público). */
+export async function listPanelMenuProducts(): Promise<Product[]> {
+  await ensureMigrations();
+  const result = await db.execute({
+    sql: `SELECT p.id, p.name, p.price, p.category, p.image_url, p.description, p.requires_inventory, p.active,
+                 p.inventory_product_id, p.inventory_units_per_sale, p.inventory_items, p.flavor_groups,
+                 inv.stock AS inventory_stock
+          FROM products p
+          LEFT JOIN categories c ON c.id = p.category
+          LEFT JOIN inventory inv ON inv.product_id = COALESCE(p.inventory_product_id, CASE WHEN p.requires_inventory = 1 THEN p.id ELSE NULL END)
+          WHERE p.requires_inventory = 0
+            AND (c.id IS NULL OR c.deleted_at IS NULL)
+          ORDER BY p.category ASC, p.name ASC`,
+    args: [],
+  });
+
+  const products = result.rows.map((row) => mapMenuProduct(row as Record<string, unknown>));
+  await populateInventoryItemsStock(products);
+  return products;
+}
+
 /** Productos activos del menú por IDs (para adicionales de comanda). */
 export async function getActiveMenuProductsByIds(ids: string[]): Promise<Product[]> {
   await ensureMigrations();

@@ -108,7 +108,10 @@ function OrderView({ orderId, canDeliver = false }: OrderViewProps) {
   const [actingAction, setActingAction] = useState<ActingAction | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const { categories: dbMenuCategories } = useCategories({ scope: 'menu' });
+  const { categories: dbMenuCategories } = useCategories({
+    scope: 'menu',
+    includeInactive: true,
+  });
   const menuCategories = useMemo(() => {
     const active = dbMenuCategories.map((c) => ({ id: c.id, label: c.name }));
     return active.length > 0 ? active : defaultMenuCategories;

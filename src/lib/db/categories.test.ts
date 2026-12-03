@@ -122,9 +122,15 @@ describe('categorías editables en BD con borrado lógico', () => {
     const {
       createCatalogProduct,
       getActiveMenuProductById,
+      getPanelMenuProductById,
       listActiveMenuProducts,
       listCatalogProducts,
+      listPanelMenuProducts,
+      updateCatalogProduct,
     } = await import('@/lib/db/products');
+    const { addOrderItem, createDeliveryOrder, createPublicOrderWithItems } = await import(
+      '@/lib/db/orders'
+    );
 
     const tempCat = await createCategory({
       name: 'Especial Navidad',
@@ -145,12 +151,40 @@ describe('categorías editables en BD con borrado lógico', () => {
     const hidden = await updateCategory(tempCat.id, { active: false });
     expect(hidden.active).toBe(false);
 
-    // Ya no sale en menú público/comandas, pero sigue intacto en el catálogo del panel
+    // Ya no sale en tienda/menú público ni en pedidos públicos, pero SÍ sale en panel y comandas
     expect((await listActiveMenuProducts()).some((p) => p.id === tempProd.id)).toBe(false);
     expect(await getActiveMenuProductById(tempProd.id)).toBeNull();
+    expect((await listPanelMenuProducts()).some((p) => p.id === tempProd.id)).toBe(true);
+    expect(await getPanelMenuProductById(tempProd.id)).not.toBeNull();
     expect((await listCatalogProducts()).some((p) => p.id === tempProd.id)).toBe(true);
 
-    // Reactivar categoría desde el panel
+    // En pedido público no se puede pedir
+    await expect(
+      createPublicOrderWithItems(userId, {
+        order_type: 'para_llevar',
+        customer_name: 'Cliente Web',
+        customer_phone: '3001112233',
+        items: [{ productId: tempProd.id, quantity: 1 }],
+      }),
+    ).rejects.toThrow();
+
+    // En comanda del panel SÍ se puede agregar aunque la categoría y/o el producto estén ocultos al público
+    await updateCatalogProduct(tempProd.id, { active: false });
+    expect((await listPanelMenuProducts()).some((p) => p.id === tempProd.id)).toBe(true);
+    const panelOrder = await createDeliveryOrder(userId, {
+      order_type: 'para_llevar',
+      customer_name: 'Pedido Interno',
+      customer_phone: '3009998877',
+    });
+    const addedItem = await addOrderItem(
+      panelOrder.id,
+      { productId: tempProd.id, quantity: 1 },
+      userId,
+    );
+    expect(addedItem.product_id).toBe(tempProd.id);
+
+    // Reactivar categoría y producto desde el panel
+    await updateCatalogProduct(tempProd.id, { active: true });
     const restored = await updateCategory(tempCat.id, { active: true });
     expect(restored.active).toBe(true);
     expect((await listActiveMenuProducts()).some((p) => p.id === tempProd.id)).toBe(true);
