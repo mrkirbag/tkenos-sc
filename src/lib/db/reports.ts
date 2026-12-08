@@ -1,4 +1,14 @@
+import { getInventoryCategoryLabel, getInventoryUnitLabel } from '@/data/product-categories';
+import {
+  resolveInventoryDeduction,
+  resolveMenuInventoryDeductions,
+  type MenuInventoryLink,
+} from '@/lib/inventory/menu-inventory';
+import { parseOrderItemExtras } from '@/lib/orders/item-extras';
+import { parseOrderItemFlavors } from '@/lib/orders/item-flavors';
+
 import { db } from './client';
+import { parseInventoryItems } from './products';
 import type { SqlArgs } from './sql';
 import type { ForeignCurrency, OrderType, PaymentMethod } from './types';
 
@@ -48,6 +58,28 @@ export type SalesReport = {
   top_products: TopProduct[];
   payment_methods: PaymentMethodReport[];
   order_types: OrderTypeReport[];
+};
+
+export type InventorySoldItem = {
+  product_id: string;
+  name: string;
+  category: string;
+  category_name: string;
+  unit: string;
+  current_stock: number;
+  units_sold: number;
+  order_count: number;
+};
+
+export type InventorySalesReportSummary = {
+  total_units_sold: number;
+  distinct_items: number;
+  order_count: number;
+};
+
+export type InventorySalesReport = {
+  summary: InventorySalesReportSummary;
+  items: InventorySoldItem[];
 };
 
 function buildPaidOrderFilter(filters: SalesReportFilters): {
@@ -198,5 +230,176 @@ export async function getSalesReport(filters: SalesReportFilters = {}): Promise<
         count: Number(record.count),
       };
     }),
+  };
+}
+
+export async function getInventorySalesReport(
+  filters: SalesReportFilters = {},
+): Promise<InventorySalesReport> {
+  const { conditions, args } = buildPaidOrderFilter(filters);
+  const whereClause = conditions.join(' AND ');
+
+  const [orderItemsResult, inventoryMetaResult, allProductLinksResult] = await Promise.all([
+    db.execute({
+      sql: `
+        SELECT
+          oi.order_id,
+          oi.product_id,
+          oi.quantity,
+          oi.extras,
+          oi.flavors,
+          p.requires_inventory,
+          p.inventory_product_id,
+          p.inventory_units_per_sale,
+          p.inventory_items
+        FROM order_items oi
+        INNER JOIN orders o ON o.id = oi.order_id
+        INNER JOIN products p ON p.id = oi.product_id
+        WHERE ${whereClause}
+      `,
+      args,
+    }),
+    db.execute(`
+      SELECT
+        p.id,
+        p.name,
+        p.category,
+        c.name AS db_category_name,
+        i.unit,
+        i.stock
+      FROM products p
+      INNER JOIN inventory i ON i.product_id = p.id
+      LEFT JOIN categories c ON c.id = p.category
+      WHERE p.requires_inventory = 1
+    `),
+    db.execute(`
+      SELECT
+        id,
+        requires_inventory,
+        inventory_product_id,
+        inventory_units_per_sale,
+        inventory_items
+      FROM products
+    `),
+  ]);
+
+  const inventoryMeta = new Map<
+    string,
+    {
+      name: string;
+      category: string;
+      category_name: string;
+      unit: string;
+      current_stock: number;
+    }
+  >();
+
+  for (const row of inventoryMetaResult.rows) {
+    const r = row as Record<string, unknown>;
+    const catId = String(r.category ?? '');
+    const unitId = String(r.unit ?? 'unidades');
+    inventoryMeta.set(String(r.id), {
+      name: String(r.name),
+      category: catId,
+      category_name: r.db_category_name ? String(r.db_category_name) : getInventoryCategoryLabel(catId),
+      unit: getInventoryUnitLabel(unitId),
+      current_stock: Number(r.stock ?? 0),
+    });
+  }
+
+  const productLinks = new Map<string, MenuInventoryLink>();
+  for (const row of allProductLinksResult.rows) {
+    const r = row as Record<string, unknown>;
+    productLinks.set(String(r.id), {
+      requires_inventory: Boolean(r.requires_inventory),
+      inventory_product_id: r.inventory_product_id ? String(r.inventory_product_id) : null,
+      inventory_units_per_sale: Number(r.inventory_units_per_sale ?? 1),
+      inventory_items: parseInventoryItems(r.inventory_items),
+    });
+  }
+
+  const totalsByInventoryId = new Map<
+    string,
+    { units: number; orderIds: Set<string> }
+  >();
+  const distinctPaidOrderIds = new Set<string>();
+
+  function addUsage(inventoryProductId: string, units: number, orderId: string) {
+    if (!inventoryProductId || units <= 0) return;
+    let entry = totalsByInventoryId.get(inventoryProductId);
+    if (!entry) {
+      entry = { units: 0, orderIds: new Set() };
+      totalsByInventoryId.set(inventoryProductId, entry);
+    }
+    entry.units += units;
+    entry.orderIds.add(orderId);
+  }
+
+  for (const row of orderItemsResult.rows) {
+    const r = row as Record<string, unknown>;
+    const orderId = String(r.order_id);
+    const productId = String(r.product_id);
+    const quantity = Math.max(0, Number(r.quantity ?? 0));
+    if (quantity <= 0) continue;
+
+    distinctPaidOrderIds.add(orderId);
+
+    // 1. Insumos fijos del producto (receta / inventario directo / combo fijo)
+    const mainLink: MenuInventoryLink = {
+      requires_inventory: Boolean(r.requires_inventory),
+      inventory_product_id: r.inventory_product_id ? String(r.inventory_product_id) : null,
+      inventory_units_per_sale: Number(r.inventory_units_per_sale ?? 1),
+      inventory_items: parseInventoryItems(r.inventory_items),
+    };
+    const fixedDeductions = resolveMenuInventoryDeductions(productId, mainLink, quantity);
+    for (const d of fixedDeductions) {
+      addUsage(d.productId, d.quantity, orderId);
+    }
+
+    // 2. Sabores del combo con insumo vinculado
+    const flavors = parseOrderItemFlavors(r.flavors);
+    for (const flavor of flavors) {
+      if (flavor.inventoryProductId) {
+        addUsage(flavor.inventoryProductId, (flavor.units ?? 1) * quantity, orderId);
+      }
+    }
+
+    // 3. Adicionales / extras con insumo vinculado
+    const extras = parseOrderItemExtras(r.extras);
+    for (const extra of extras) {
+      const extraLink = productLinks.get(extra.product_id);
+      if (!extraLink) continue;
+      const extraDeduction = resolveInventoryDeduction(extra.product_id, extraLink, quantity);
+      if (extraDeduction) {
+        addUsage(extraDeduction.productId, extraDeduction.quantity, orderId);
+      }
+    }
+  }
+
+  const items: InventorySoldItem[] = Array.from(totalsByInventoryId.entries())
+    .map(([productId, data]) => {
+      const meta = inventoryMeta.get(productId);
+      return {
+        product_id: productId,
+        name: meta?.name ?? 'Insumo',
+        category: meta?.category ?? '',
+        category_name: meta?.category_name ?? 'Sin categoría',
+        unit: meta?.unit ?? 'Unidades',
+        current_stock: meta?.current_stock ?? 0,
+        units_sold: data.units,
+        order_count: data.orderIds.size,
+      };
+    })
+    .sort((a, b) => b.units_sold - a.units_sold || a.name.localeCompare(b.name));
+
+  const totalUnitsSold = items.reduce((sum, item) => sum + item.units_sold, 0);
+
+  return {
+    summary: {
+      total_units_sold: totalUnitsSold,
+      distinct_items: items.length,
+      order_count: distinctPaidOrderIds.size,
+    },
+    items,
   };
 }

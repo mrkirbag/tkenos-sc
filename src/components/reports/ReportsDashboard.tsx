@@ -3,11 +3,13 @@ import {
   Bike,
   CreditCard,
   Download,
+  Layers,
   Loader2,
   Package,
   TrendingUp,
   UtensilsCrossed,
   Wallet,
+  Warehouse,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
@@ -26,10 +28,17 @@ import {
 } from 'recharts';
 
 import { Alert, EmptyState, SkeletonGrid } from '@/components/ui/Feedback';
-import { useSalesReport, type ReportFilters } from '@/lib/hooks/queries/useReports';
+import {
+  useInventoryReport,
+  useSalesReport,
+  type ReportFilters,
+} from '@/lib/hooks/queries/useReports';
 import { getPaymentLabel } from '@/lib/payments/methods';
 import { withAppProviders } from '@/lib/providers/withAppProviders';
-import { downloadSalesReportPdf } from '@/lib/reports/export-sales-report-pdf';
+import {
+  downloadInventoryReportPdf,
+  downloadSalesReportPdf,
+} from '@/lib/reports/export-sales-report-pdf';
 import { formatCop } from '@/lib/utils/currency';
 
 import './ReportsDashboard.css';
@@ -192,13 +201,27 @@ function SalesTooltip({ active, payload }: SalesTooltipProps) {
   );
 }
 
+type ReportTab = 'sales' | 'inventory';
+
 function ReportsDashboard() {
+  const [activeTab, setActiveTab] = useState<ReportTab>('sales');
   const [draftFilters, setDraftFilters] = useState<ReportFilters>(defaultFilters);
   const [appliedFilters, setAppliedFilters] = useState<ReportFilters>(defaultFilters);
   const { report, isLoading, isFetching, error } = useSalesReport(appliedFilters);
+  const {
+    report: inventoryReport,
+    isLoading: isLoadingInventory,
+    isFetching: isFetchingInventory,
+    error: inventoryError,
+  } = useInventoryReport(appliedFilters, activeTab === 'inventory');
 
+  const activeError = activeTab === 'sales' ? error : inventoryError;
   const loadError =
-    error instanceof Error ? error.message : error ? 'No se pudieron cargar los reportes' : '';
+    activeError instanceof Error
+      ? activeError.message
+      : activeError
+        ? 'No se pudieron cargar los reportes'
+        : '';
 
   const salesByDayChart = useMemo(
     () =>
@@ -243,9 +266,47 @@ function ReportsDashboard() {
   const paymentTotal = paymentMethodsChart.reduce((sum, item) => sum + item.value, 0);
   const channelTotal = orderTypesChart.reduce((sum, item) => sum + item.value, 0);
   const hasData = (report?.summary.order_count ?? 0) > 0;
+  const hasInventoryData = (inventoryReport?.items.length ?? 0) > 0;
+  const inventoryChartData = useMemo(
+    () =>
+      (inventoryReport?.items ?? []).slice(0, 12).map((item) => ({
+        name: item.name,
+        units: item.units_sold,
+      })),
+    [inventoryReport?.items],
+  );
+  const activeIsFetching = activeTab === 'sales' ? isFetching : isFetchingInventory;
+  const activeIsLoading = activeTab === 'sales' ? isLoading : isLoadingInventory;
+  const canDownload =
+    activeTab === 'sales'
+      ? Boolean(report && hasData)
+      : Boolean(inventoryReport && hasInventoryData);
 
   return (
     <div className="reports-dashboard">
+      <div className="reports-dashboard__tabs" role="tablist" aria-label="Tipo de reporte">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'sales'}
+          className={`reports-dashboard__tab${activeTab === 'sales' ? ' reports-dashboard__tab--active' : ''}`}
+          onClick={() => setActiveTab('sales')}
+        >
+          <BarChart3 size={16} />
+          Reporte de Ventas
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'inventory'}
+          className={`reports-dashboard__tab${activeTab === 'inventory' ? ' reports-dashboard__tab--active' : ''}`}
+          onClick={() => setActiveTab('inventory')}
+        >
+          <Warehouse size={16} />
+          Reporte de Inventario
+        </button>
+      </div>
+
       <form
         className="reports-dashboard__filters"
         onSubmit={(e) => {
@@ -273,22 +334,31 @@ function ReportsDashboard() {
           />
         </label>
 
-        <button type="submit" className="reports-dashboard__filter-btn" disabled={isFetching}>
-          {isFetching ? <Loader2 className="reports-dashboard__spin" size={16} /> : 'Buscar'}
+        <button type="submit" className="reports-dashboard__filter-btn" disabled={activeIsFetching}>
+          {activeIsFetching ? <Loader2 className="reports-dashboard__spin" size={16} /> : 'Buscar'}
         </button>
 
         <button
           type="button"
           className="reports-dashboard__download-btn"
-          disabled={isLoading || isFetching || !hasData || !report}
-          title={!hasData ? 'No hay ventas para exportar' : 'Descargar reportes en PDF'}
+          disabled={activeIsLoading || activeIsFetching || !canDownload}
+          title={!canDownload ? 'No hay datos para exportar' : 'Descargar reporte en PDF'}
           onClick={() => {
-            if (!report) return;
-            downloadSalesReportPdf({
-              dateFrom: appliedFilters.dateFrom,
-              dateTo: appliedFilters.dateTo,
-              report,
-            });
+            if (activeTab === 'sales') {
+              if (!report) return;
+              downloadSalesReportPdf({
+                dateFrom: appliedFilters.dateFrom,
+                dateTo: appliedFilters.dateTo,
+                report,
+              });
+            } else {
+              if (!inventoryReport) return;
+              downloadInventoryReportPdf({
+                dateFrom: appliedFilters.dateFrom,
+                dateTo: appliedFilters.dateTo,
+                report: inventoryReport,
+              });
+            }
           }}
         >
           <Download size={16} />
@@ -298,7 +368,139 @@ function ReportsDashboard() {
 
       {loadError && <Alert>{loadError}</Alert>}
 
-      {isLoading ? (
+      {activeTab === 'inventory' ? (
+        isLoadingInventory ? (
+          <SkeletonGrid count={4} />
+        ) : !inventoryReport || !hasInventoryData ? (
+          <EmptyState
+            icon={<Warehouse size={28} />}
+            title="No hay ítems de inventario vendidos en el rango seleccionado."
+          />
+        ) : (
+          <>
+            <div className="reports-dashboard__period">
+              <span>Período analizado</span>
+              <strong>
+                {formatChartDate(appliedFilters.dateFrom)} — {formatChartDate(appliedFilters.dateTo)}
+              </strong>
+            </div>
+
+            <section className="reports-dashboard__summary" aria-label="Resumen de inventario vendido">
+              <article className="reports-dashboard__card reports-dashboard__card--primary">
+                <Layers size={20} />
+                <span>Total unidades vendidas</span>
+                <strong>{inventoryReport.summary.total_units_sold}</strong>
+              </article>
+              <article className="reports-dashboard__card">
+                <Warehouse size={20} />
+                <span>Ítems de inventario</span>
+                <strong>{inventoryReport.summary.distinct_items}</strong>
+              </article>
+              <article className="reports-dashboard__card">
+                <Package size={20} />
+                <span>Pedidos cobrados</span>
+                <strong>{inventoryReport.summary.order_count}</strong>
+              </article>
+              <article className="reports-dashboard__card">
+                <TrendingUp size={20} />
+                <span>Ítem más vendido</span>
+                <strong>{inventoryReport.items[0]?.name ?? '—'}</strong>
+                {inventoryReport.items[0] && (
+                  <small>
+                    {inventoryReport.items[0].units_sold}{' '}
+                    {inventoryReport.items[0].unit.toLowerCase()}
+                  </small>
+                )}
+              </article>
+            </section>
+
+            <ReportPanel
+              icon={<Warehouse size={22} />}
+              title="Ítems de inventario vendidos"
+              description="Desglose real de unidades de inventario vendidas (incluyendo combos, sabores, recetas fijas y adicionales)."
+              highlight={{
+                label: 'Total unidades',
+                value: String(inventoryReport.summary.total_units_sold),
+              }}
+              table={
+                <DataTable
+                  columns={[
+                    '#',
+                    'Insumo / Ítem',
+                    'Categoría',
+                    'Pedidos',
+                    'Unidades vendidas',
+                    'Stock actual',
+                  ]}
+                  rows={inventoryReport.items.map((item, index) => [
+                    index + 1,
+                    item.name,
+                    item.category_name,
+                    item.order_count,
+                    `${item.units_sold} ${item.unit.toLowerCase()}`,
+                    `${item.current_stock} ${item.unit.toLowerCase()}`,
+                  ])}
+                  footer={[
+                    '',
+                    'Total',
+                    '',
+                    '',
+                    String(inventoryReport.summary.total_units_sold),
+                    '',
+                  ]}
+                />
+              }
+            >
+              <ResponsiveContainer
+                width="100%"
+                height={Math.max(260, inventoryChartData.length * 32)}
+              >
+                <BarChart
+                  data={inventoryChartData}
+                  layout="vertical"
+                  margin={{ top: 4, right: 20, left: 4, bottom: 4 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="rgba(0, 0, 0, 0.08)"
+                    horizontal={false}
+                  />
+                  <XAxis
+                    type="number"
+                    tick={{ fontSize: 11, fill: 'var(--color-primary-foreground)', fontWeight: 600 }}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    tick={{ fontSize: 11, fill: 'var(--color-primary-foreground)', fontWeight: 700 }}
+                    width={150}
+                  />
+                  <Tooltip
+                    formatter={(value) => [
+                      typeof value === 'number' ? `${value} unidades` : String(value ?? ''),
+                      'Vendidas',
+                    ]}
+                    contentStyle={{
+                      borderRadius: '0.75rem',
+                      border: '1.5px solid var(--color-secondary)',
+                      background: 'var(--color-primary)',
+                      color: 'var(--color-primary-foreground)',
+                      fontWeight: 600,
+                    }}
+                    itemStyle={{ color: 'var(--color-primary-foreground)' }}
+                    labelStyle={{ color: 'var(--color-primary-foreground)', fontWeight: 800 }}
+                  />
+                  <Bar dataKey="units" name="Unidades" radius={[0, 6, 6, 0]} maxBarSize={24}>
+                    {inventoryChartData.map((_, idx) => (
+                      <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </ReportPanel>
+          </>
+        )
+      ) : isLoading ? (
         <SkeletonGrid count={4} />
       ) : !report || !hasData ? (
         <EmptyState

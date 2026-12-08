@@ -2,7 +2,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
 import { brand } from '@/data/brand';
-import type { SalesReport } from '@/lib/db/reports';
+import type { InventorySalesReport, SalesReport } from '@/lib/db/reports';
 import { getPaymentLabel } from '@/lib/payments/methods';
 import { formatCop } from '@/lib/utils/currency';
 
@@ -149,4 +149,57 @@ export function downloadSalesReportPdf({ dateFrom, dateTo, report }: SalesReport
   });
 
   doc.save(`reportes-${dateFrom}_${dateTo}.pdf`);
+}
+
+export function downloadInventoryReportPdf({
+  dateFrom,
+  dateTo,
+  report,
+}: {
+  dateFrom: string;
+  dateTo: string;
+  report: InventorySalesReport;
+}): void {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const margin = 14;
+  const { summary, items } = report;
+
+  doc.setFontSize(16);
+  doc.setFont('helvetica', 'bold');
+  doc.text(`${brand.name} — Reporte de inventario vendido`, margin, 16);
+
+  doc.setFontSize(10);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`Período: ${formatChartDate(dateFrom)} — ${formatChartDate(dateTo)}`, margin, 23);
+  doc.text(`Generado: ${new Date().toLocaleString('es-CO')}`, margin, 29);
+
+  autoTable(doc, {
+    startY: 36,
+    head: [['Resumen de inventario vendido', 'Valor']],
+    body: [
+      ['Total unidades vendidas', String(summary.total_units_sold)],
+      ['Ítems de inventario distintos', String(summary.distinct_items)],
+      ['Pedidos cobrados', String(summary.order_count)],
+      ['Ítem más vendido', items[0] ? `${items[0].name} (${items[0].units_sold} uds)` : '—'],
+    ],
+    ...TABLE_OPTS,
+  });
+
+  const y = addSectionTitle(doc, getFinalY(doc) + 10, 'Detalle de ítems de inventario vendidos');
+  autoTable(doc, {
+    startY: y,
+    head: [['#', 'Insumo / Ítem', 'Categoría', 'Pedidos', 'Unidades vendidas', 'Stock actual']],
+    body: items.map((item, index) => [
+      String(index + 1),
+      item.name,
+      item.category_name,
+      String(item.order_count),
+      `${item.units_sold} ${item.unit.toLowerCase()}`,
+      `${item.current_stock} ${item.unit.toLowerCase()}`,
+    ]),
+    foot: [['', 'Total unidades', '', '', String(summary.total_units_sold), '']],
+    ...TABLE_OPTS,
+  });
+
+  doc.save(`reporte-inventario-${dateFrom}_${dateTo}.pdf`);
 }
